@@ -8,14 +8,14 @@ const SW = `${HOME}/.claude/mods/switches.json`
 const DIR = `${HOME}/.claude/handoffs`
 const HANDOFF = '# Handoff: kit build\n## Goal\nShip the kit.\n## Done\nCache clock.\n## Next step\nRun the tests.'
 
-type Opts = { switches?: Record<string, unknown>; tokens?: number; window?: number; fork?: 'ok' | 'nothing' | 'fail'; clearFails?: boolean }
+type Opts = { switches?: Record<string, unknown>; tokens?: number; window?: number; fork?: 'ok' | 'nothing' | 'fail'; clearFails?: boolean; linkFails?: boolean }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function engine(on: any, opts: Opts = {}) {
   const files = new Map<string, string>()
   const writes: string[] = []
   if (opts.switches) files.set(SW, JSON.stringify(opts.switches))
-  const seen = { forks: 0, completes: 0, copied: [] as string[], submitted: [] as string[], commands: [] as string[], opened: [] as string[][] }
+  const seen = { forks: 0, completes: 0, copied: [] as string[], submitted: [] as string[], commands: [] as string[], opened: [] as string[][], toasts: [] as string[] }
   on('session.start', async (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }) as never)
   on('command.register', async () => ({ value: { command: 'x' } }) as never)
   on('tool.register', async () => ({ value: { tool: 'x' } }) as never)
@@ -57,8 +57,14 @@ function engine(on: any, opts: Opts = {}) {
   })
   on('process.run', async (_: unknown, e: { argv: string[] }) => {
     seen.opened.push([...e.argv])
-    return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
+    const isLink = e.argv.some(a => a.startsWith('claude://'))
+    return { value: { exitCode: isLink && opts.linkFails ? 1 : 0, stdout: '', stderr: '' } } as never
   })
+  on('ui.toast', async (_: unknown, e: { text: string }) => {
+    seen.toasts.push(e.text)
+    return { value: undefined } as never
+  })
+  on('session.cwd', async () => ({ value: `${HOME}/Projects/x` }) as never)
   on('prompt.submit', async (_: unknown, e: { text: string }) => {
     seen.submitted.push(e.text)
     return { text: e.text } as never
@@ -119,24 +125,77 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(seen.copied[0]).toContain('# Handoff: kit build')
     await v.press({ key: 'handoff-open' })
     expect(seen.opened[0]).toEqual(['open', path])
+    expect(files.get(path), 'the way back to the old chat is in the handoff').toContain('That chat reopens with: claude --resume sid-1')
+
+    // New chat, the first button: a separate chat, and this one is left alone.
     await v.press({ key: 'handoff-new' })
+    expect(seen.commands, 'New chat never clears this chat').not.toContain('clear')
+    expect(seen.submitted.length, 'and submits nothing into it').toBe(0)
+    expect(seen.copied.at(-1), 'the handoff is on the clipboard either way').toContain('Continue the work from this handoff')
+    if (surface === 'desktop') {
+      const link = seen.opened.at(-1) ?? []
+      expect(link[0]).toBe('open')
+      expect(link[1]).toMatch(/^claude:\/\/code\/new\?q=Continue%20the%20work%20from%20this%20handoff/)
+      expect(link[1], 'the same folder').toContain(`&folder=${encodeURIComponent(`${HOME}/Projects/x`)}`)
+      expect(decodeURIComponent(link[1] ?? '')).toContain('## Next step')
+      expect(seen.toasts.at(-1)).toBe('New chat filled in: press Return there. This chat stays as it is.')
+      expect(files.get(`${DIR}/handoff.log`)).toMatch(/\| sid-1 \| new chat opened, this chat kept \|/)
+    } else {
+      expect(seen.opened.some(a => a.some(x => x.startsWith('claude://'))), 'no app link from the terminal').toBe(false)
+      expect(seen.toasts.at(-1)).toBe('The handoff is copied: start a new chat and paste it. This chat stays as it is.')
+    }
+    v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /· ready · 19 words/ }), 'the band is still here after New chat').toBeDefined()
+
+    expect(await v.find({ key: 'handoff-replace' }), 'keep is the default: no Replace button').toBeUndefined()
+  })
+
+  test(`"After a handoff: Replace this chat" in the Mods tab: the band offers Replace (${surface})`, async ($, on) => {
+    const { files, seen } = engine(on, { switches: { 'handoff:after': 'replace' } })
+    mock.clock(on, { now: Date.UTC(2026, 11, 8, 3, 0) })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    let v = await band($, surface)
+    await v.press({ key: 'handoff-refresh' })
+    const path = saved(files)[0] ?? ''
+    v = await band($, surface)
+    expect(await v.find({ key: 'handoff-new' })).toBeUndefined()
+    await v.press({ key: 'handoff-replace' })
     expect(seen.commands).toContain('clear')
     expect(seen.submitted[0]).toContain(`saved at ${path}`)
     expect(seen.submitted[0]).toContain('## Next step')
+    expect(files.get(`${DIR}/handoff.log`)).toMatch(/\| sid-1 \| replaced by the handoff \| .+ \| reopen with: claude --resume sid-1/)
     await v.press({ key: 'handoff-close' })
     v = await band($, surface)
     expect(await v.find({ type: 'Text', text: /Handoff|Context/ }), 'closed, and the offer stays away').toBeUndefined()
   })
 
-  test(`New chat where /clear can't run copies the handoff instead (${surface})`, async ($, on) => {
-    const { seen } = engine(on, { clearFails: true })
+  test(`Replace this chat where /clear can't run copies the handoff instead (${surface})`, async ($, on) => {
+    const { seen } = engine(on, { clearFails: true, switches: { 'handoff:after': 'replace' } })
+    mock.clock(on, { now: 5_000_000 })
+    await $.session.start(START(surface))
+    await $.tool.call({ tool: 'mcp__bonnevie-kit__refresh' } as never)
+    const v = await band($, surface)
+    await v.press({ key: 'handoff-replace' })
+    expect(seen.submitted.length).toBe(0)
+    expect(seen.copied[0]).toContain('Continue the work from this handoff')
+  })
+
+  test(`New chat where the app link does not open: copied, and this chat still kept (${surface})`, async ($, on) => {
+    const { seen } = engine(on, { linkFails: true })
     mock.clock(on, { now: 5_000_000 })
     await $.session.start(START(surface))
     await $.tool.call({ tool: 'mcp__bonnevie-kit__refresh' } as never)
     const v = await band($, surface)
     await v.press({ key: 'handoff-new' })
+    expect(seen.commands).not.toContain('clear')
     expect(seen.submitted.length).toBe(0)
-    expect(seen.copied[0]).toContain('Continue the work from this handoff')
+    expect(seen.copied.at(-1)).toContain('Continue the work from this handoff')
+    expect(seen.toasts.at(-1)).toBe(
+      surface === 'desktop'
+        ? 'Could not open a new chat. The handoff is copied: start a new chat and paste it. This chat stays as it is.'
+        : 'The handoff is copied: start a new chat and paste it. This chat stays as it is.',
+    )
   })
 
   test(`below the threshold, and at 80% of a small window (${surface})`, async ($, on) => {

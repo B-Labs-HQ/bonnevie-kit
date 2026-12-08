@@ -1,7 +1,7 @@
 // The config folder and the shared switch file. Every feature reads its switches
 // through here so a flip in the Mods tab reaches every open chat within POLL_MS.
 import type { EngineInterface } from 'claude-code'
-import { FEATURES, type FeatureId } from './features'
+import { FEATURES, type Choice, type FeatureId } from './features'
 
 export const POLL_MS = 3000
 
@@ -105,4 +105,23 @@ export async function startSwitchPolling($: EngineInterface) {
       })
       .catch(() => undefined)
   })
+}
+
+/** The chosen value of a feature's choice; the first value when unset or unknown. */
+export function choice(id: FeatureId, c: Choice) {
+  const v = cached[`${id}:${c.key}`]
+  return c.values.some(x => x.value === v) ? (v as string) : (c.values[0]?.value ?? '')
+}
+
+/** Steps a choice to its next value and saves. Returns the new value. */
+export async function stepChoice($: EngineInterface, id: FeatureId, c: Choice) {
+  await refreshSwitches($)
+  const i = c.values.findIndex(x => x.value === choice(id, c))
+  const nextValue = c.values[(i + 1) % c.values.length]?.value ?? ''
+  const next = { ...cached }
+  if (nextValue === c.values[0]?.value) delete next[`${id}:${c.key}`]
+  else next[`${id}:${c.key}`] = nextValue
+  await write($, next)
+  $.ui.invalidate('ui.render')
+  return nextValue
 }

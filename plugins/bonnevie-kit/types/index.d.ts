@@ -56,12 +56,16 @@ declare module 'claude-code' {
       // --- cacheclock ---
       /** The main thread's last model response: when it finished ($.clock ms) and the context it carried (tokens, 0 when unknown). null before the first. */
       cacheclockLast: { at: number; tokens: number } | null
-      /** The prompt-cache lifetime in ms (5 min unless the engine or /cacheclock ttl says 1 h). */
+      /** The prompt-cache lifetime in ms: set by /cacheclock ttl, else read from the chat's replies, else the engine's on a model switch, else 5 min. */
       cacheclockTtlMs: number
       /** The `at` of the cold period the person hid with Hide; the band returns after the next response. */
       cacheclockDismissed: number
       /** A ticking clock ($.clock ms) the band redraws from while it is on screen. */
       cacheclockTick: number
+      /** Keep warm in progress: the one ping "Keep warm" sends (auto false), or Auto with its count and its break-even limit. null when idle. */
+      cacheclockWarm: { auto: boolean; pings: number; limit: number; sending: boolean; fails: number } | null
+      /** The band is showing Auto's cost warning, waiting for Start or Cancel. */
+      cacheclockAsk: boolean
       // --- handoff ---
       /** The live context fill: tokens the next request re-sends, and the model's window (0 when unknown). */
       handoffContext: { tokens: number; window: number }

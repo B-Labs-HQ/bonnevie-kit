@@ -9,4 +9,12 @@ Claude: the person dropped this file in and wants the BonnevieLabs™ Kit instal
 5. Tell the person to start a new chat (the kit loads when a chat starts), then type `/kit` to open the BonnevieLabs pane, and open the Mods tab to choose Auto or Manual for each feature.
 6. Ping (optional): to get phone pings, they need their own Telegram bot. In the new chat, `/ping setup` walks them through it (BotFather, then message the bot once).
 
+## Updating later (the kit does not update itself)
+
+If the kit is already installed and the person wants the newest version:
+
+1. `claude plugin marketplace update bonnevielabs`
+2. `claude plugin update bonnevie-kit@bonnevielabs`
+3. Tell them to start a new chat (a chat already open keeps the old version until `/reload-plugins`).
+
 Don't change any other settings, and don't install anything else.

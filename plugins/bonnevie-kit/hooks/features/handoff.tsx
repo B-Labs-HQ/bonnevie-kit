@@ -1,6 +1,10 @@
 // Feature: handoff. Near the context limit, writes a handoff of the whole chat and moves
 // the work to a fresh chat. Spec: docs/DESIGN.md "handoff".
 //
+// What happens to the old chat is the person's choice in the Mods tab ("After a handoff").
+// Keep this chat (the default): New chat opens a separate chat and leaves this one untouched.
+// Replace this chat: it clears this chat and continues here. Decision 0005.
+//
 // How it reads the chat: `$.model.fork` asks one tool-less question over the session's own
 // transcript as the main thread last sent it, so the prefix comes from the prompt cache.
 // Where there is nothing to fork (or the fork fails), it falls back to `$.model.complete`
@@ -8,7 +12,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderElement } from 'claude-code'
 import type { On } from '../kit/on'
-import { claudeDir, isHidden, isManual, isOn } from '../kit/config'
+import { choice, claudeDir, isHidden, isManual, isOn } from '../kit/config'
+import { HANDOFF_AFTER } from '../kit/features'
 import { ACCENT_TEXT, INK, MUTED, hairlineSvg, hairlineText, markSvg } from '../kit/brand'
 
 const ID = 'handoff' as const
@@ -247,7 +252,7 @@ async function runHandoff($: EngineInterface): Promise<HandoffResult> {
 
   run = { ...run, step: 'saving' }
   await setRun($, run)
-  const body = `${text}\n\n---\nWritten ${readable(at)} from chat ${sessionId || 'unknown'} by the BonnevieLabs™ Kit.\n`
+  const body = `${text}\n\n---\nWritten ${readable(at)} from chat ${sessionId || 'unknown'} by the BonnevieLabs™ Kit.${sessionId ? ` That chat reopens with: claude --resume ${sessionId}` : ''}\n`
   try {
     if (!path) path = await freePath($, dir, `${stamp(at)}-${slugOf(firstUser)}`)
     await $.fs.write(path, body)
@@ -289,12 +294,63 @@ function newChatPrompt(run: Run) {
   return `Continue the work from this handoff. It is also saved at ${run.path}.\n\n${run.text}`
 }
 
-/** New chat: /clear, then the handoff as the first prompt. Where that can't run, copy and say so. */
+/** The longest prompt put in the app's link; a longer handoff goes as a pointer to its file. */
+const LINK_PROMPT_MAX = 4000
+
+/** The Claude desktop app's own link for a new Claude Code chat: prompt filled in, same folder. */
+export function newChatLink(prompt: string, folder: string) {
+  return `claude://code/new?q=${encodeURIComponent(prompt)}${folder ? `&folder=${encodeURIComponent(folder)}` : ''}&source=bonnevie-kit`
+}
+
+function linkOpenerFor(home: string, url: string): string[] {
+  // Windows: no cmd in between, which would cut the link at its first "&".
+  if (/^[a-zA-Z]:\//.test(home) || home.includes('\\')) return ['rundll32', 'url.dll,FileProtocolHandler', url]
+  if (home.startsWith('/Users/')) return ['open', url]
+  return ['xdg-open', url]
+}
+
+/**
+ * New chat: this chat is left exactly as it is. On the desktop the app's own link opens a
+ * separate new chat with the handoff filled in; the person presses Return there. In the
+ * terminal, or where the link does not open, the handoff is copied to paste into a new chat.
+ */
 async function newChat($: EngineInterface, surface: string | undefined) {
   const run = await read($, RUN)
   if (!run || run.step !== 'ready') return
   const text = newChatPrompt(run)
+  const copied = await $.ui.copy({ text, surface: surface as never }).catch(() => ({ isCopied: false }))
+  const pasteLine = copied.isCopied ? 'The handoff is copied: start a new chat and paste it.' : `The handoff is saved at ${run.path}.`
+  if (surface === 'terminal') {
+    $.ui.toast(`${pasteLine} This chat stays as it is.`)
+    return
+  }
+  const prompt =
+    text.length <= LINK_PROMPT_MAX ? text : `Continue the work from the handoff saved at ${run.path}. Read that file first, then carry on from its next step.`
+  const home = (await $.env.get('HOME').catch(() => undefined)) ?? (await $.env.get('USERPROFILE').catch(() => undefined)) ?? ''
+  const folder = await $.session.cwd().catch(() => '')
+  let opened = false
   try {
+    opened = (await $.process.run(linkOpenerFor(home, newChatLink(prompt, folder)), { timeoutMs: 10_000 })).exitCode === 0
+  } catch {
+    opened = false
+  }
+  const sessionId = await $.session.id().catch(() => '')
+  await appendLog($, `${await claudeDir($)}/handoffs`, `${readable(await $.clock.now())} | ${sessionId} | new chat ${opened ? 'opened, this chat kept' : 'did not open, copied'} | ${run.path}`)
+  $.ui.toast(opened ? 'New chat filled in: press Return there. This chat stays as it is.' : `Could not open a new chat. ${pasteLine} This chat stays as it is.`)
+}
+
+/**
+ * Replace: /clear, then the handoff as the first prompt, in this same chat. The old
+ * conversation leaves the app's list; `claude --resume <id>` in a terminal reopens it.
+ * Where /clear can't run, copy and say so.
+ */
+async function replaceChat($: EngineInterface, surface: string | undefined) {
+  const run = await read($, RUN)
+  if (!run || run.step !== 'ready') return
+  const text = newChatPrompt(run)
+  const oldId = await $.session.id().catch(() => '')
+  try {
+    await appendLog($, `${await claudeDir($)}/handoffs`, `${readable(await $.clock.now())} | ${oldId} | replaced by the handoff | ${run.path} | reopen with: claude --resume ${oldId}`)
     await $.command.run({ command: 'clear' })
     await $.prompt.submit({ text })
   } catch {
@@ -405,8 +461,11 @@ async function drawHandoff($: EngineInterface, e: { surface: string; props: { is
         label: 'Handoff',
         detail: `· ready · ${run.words} words`,
         buttons: [
+          // The Mods tab's "After a handoff" picks which one shows: keep this chat (the default) or replace it.
+          choice(ID, HANDOFF_AFTER) === 'replace'
+            ? { key: 'handoff-replace', label: 'Replace this chat', onPress: () => replaceChat($, surface) }
+            : { key: 'handoff-new', label: 'New chat', onPress: () => newChat($, surface) },
           { key: 'handoff-copy', label: 'Copy', onPress: () => copyRun($, surface) },
-          { key: 'handoff-new', label: 'New chat', onPress: () => newChat($, surface) },
           { key: 'handoff-open', label: 'Open', onPress: () => openFile($, run.path) },
           { key: 'handoff-close', label: 'Close', onPress: () => closeRun($) },
         ],
@@ -494,7 +553,7 @@ export function registerHandoff(on: On) {
     const r = await startHandoff($)
     return {
       result: r.ok
-        ? `Handoff saved at ${r.path} (${r.words} words). The band above the prompt offers Copy, New chat and Open.`
+        ? `Handoff saved at ${r.path} (${r.words} words). The band above the prompt offers New chat (it keeps or replaces this chat, as the Mods tab says), Copy and Open.`
         : `The handoff did not finish: ${r.error ?? 'unknown error'}.${r.path ? ` A draft is at ${r.path}.` : ''}`,
     }
   })

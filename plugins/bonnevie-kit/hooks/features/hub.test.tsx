@@ -87,6 +87,22 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await pane.press({ key: 'helpers:hidden' })
     expect(sw(w)['helpers:hidden']).toBe(true)
     expect((await pane.find({ key: 'helpers:hidden' }))?.props.label).toBe('Hidden')
+
+    // Choices: one button each, labelled by the value, stepping through the values.
+    expect((await pane.find({ key: 'handoff:after:step' }))?.props.label, 'keeps the chat by default').toBe('Keep this chat')
+    await pane.press({ key: 'handoff:after:step' })
+    expect(sw(w)['handoff:after']).toBe('replace')
+    expect((await pane.find({ key: 'handoff:after:step' }))?.props.label).toBe('Replace this chat')
+    expect(await pane.find({ type: 'Text', text: /claude --resume brings it back/ }), 'each value says what it does').toBeDefined()
+    await pane.press({ key: 'handoff:after:step' })
+    expect(sw(w)['handoff:after'], 'back to the default, nothing stored').toBeUndefined()
+
+    expect((await pane.find({ key: 'cacheclock:keepwarm:step' }))?.props.label).toBe('Buttons')
+    await pane.press({ key: 'cacheclock:keepwarm:step' })
+    expect(sw(w)['cacheclock:keepwarm']).toBe('auto')
+    expect(await pane.find({ type: 'Text', text: /past that, keeping warm costs more than going cold once/ }), 'the warning sits with Auto').toBeDefined()
+    await pane.press({ key: 'cacheclock:keepwarm:step' })
+    expect(sw(w)['cacheclock:keepwarm']).toBe('off')
   })
 
   test(`/tasks and /helpers open on their tab; off replies the off line (${surface})`, async ($, on) => {

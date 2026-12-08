@@ -11,7 +11,7 @@ Everything that makes Claude Code nicer to work in, in one plugin and one pane t
 | Brief | Turns a long, messy prompt into a clear brief before it is sent | `/shape` |
 | Rules | When you correct Claude, saves the fix as a rule it keeps | `/rules` |
 | Ping | Pings your phone on Telegram when a long job finishes | `/ping` |
-| Cache Clock | Counts down until the chat's cache goes cold | `/cacheclock` |
+| Cache Clock | Counts down until the chat's cache goes cold; Keep warm holds it, and warns before it costs more than going cold | `/cacheclock`, `/keepwarm` |
 | Screen Share | Covers emails, phone numbers, amounts and names while you record | `/screenshare` |
 
 `/kit` opens the BonnevieLabs pane: **Tasks · Helpers · Mods**. In Mods you turn each feature on or off, show or hide it, and set it to **Auto** (it acts by itself) or **Manual** (only when you run its command). Settings apply in every chat.
@@ -29,6 +29,20 @@ claude plugin install bonnevie-kit@bonnevielabs
 ```
 
 Then start a new chat. Or drop `INSTALL.md` into any Claude Code chat and say "install this for me".
+
+## Update
+
+The kit does not update itself. To get a new version, run these two, then start a new chat:
+
+```bash
+claude plugin marketplace update bonnevielabs
+```
+
+```bash
+claude plugin update bonnevie-kit@bonnevielabs
+```
+
+Or type `/plugin` in a chat, open Marketplaces, pick `bonnevielabs` and turn on auto-update: Claude Code then fetches new versions when it starts.
 
 ## Credits
 

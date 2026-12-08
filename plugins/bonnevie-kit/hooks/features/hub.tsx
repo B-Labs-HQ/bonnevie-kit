@@ -6,7 +6,7 @@ import type { EngineInterface } from 'claude-code'
 import type { On } from '../kit/on'
 import { FEATURES } from '../kit/features'
 import type { Feature } from '../kit/features'
-import { flip, isHidden, isManual, isOn, refreshSwitches } from '../kit/config'
+import { choice, flip, isHidden, isManual, isOn, refreshSwitches, stepChoice } from '../kit/config'
 import { ACCENT_TEXT, GLASS_BG, GLASS_EDGE } from '../kit/brand'
 import { HUB_PANE, card, ink, makeCtx, mark, mayAutoOpen, muted, noteViewport, openHub } from '../kit/ui'
 import type { HubTab, TabCtx } from '../kit/ui'
@@ -89,6 +89,23 @@ function modRow($: EngineInterface, ctx: TabCtx, f: Feature) {
         {f.hasMode && <Button key={`${f.id}:mode`} variant="secondary" label={isManual(f.id) ? 'Manual' : 'Auto'} onPress={() => flip($, f.id, 'mode')} />}
         {f.hasHide && <Button key={`${f.id}:hidden`} variant="secondary" label={isHidden(f.id) ? 'Hidden' : 'Shown'} onPress={() => flip($, f.id, 'hidden')} />}
       </Box>
+      {(f.choices ?? []).map(c => {
+        const now = choice(f.id, c)
+        const v = c.values.find(x => x.value === now)
+        return (
+          <Box key={`${f.id}:${c.key}`} flexDirection="column" gap={0} marginTop={ctx.isDesk ? 1 : 0}>
+            <Box flexDirection="row" alignItems="center" gap={1}>
+              <Text size="footnote" {...muted(ctx.isDesk)}>
+                {c.title}
+              </Text>
+              <Button key={`${f.id}:${c.key}:step`} variant="secondary" label={v?.label ?? now} onPress={() => stepChoice($, f.id, c)} />
+            </Box>
+            <Text size="caption" wrap="wrap" {...muted(ctx.isDesk)}>
+              {v?.note ?? ''}
+            </Text>
+          </Box>
+        )
+      })}
     </Box>
   )
 }

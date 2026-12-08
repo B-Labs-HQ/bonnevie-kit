@@ -1,13 +1,17 @@
 // Cache Clock (features/cacheclock.tsx). Desktop and terminal; hidden by default, shown,
-// off, the warm countdown, the last minute, the cold band with its Hand off, and /cacheclock.
+// off, the warm countdown, the last minute, the cold band with its Hand off, /cacheclock,
+// the cache lifetime read from the transcript, and Keep warm: one ping, and Auto with its
+// cost warning and its break-even stop.
 import { expect, mock, test } from 'claude-code/testing'
+import { autoWarning, breakEvenPings, leadMs, spanText, ttlFromTranscript } from './cacheclock'
 
 const HOME = '/Users/test'
 const SW = `${HOME}/.claude/mods/switches.json`
+const TRANSCRIPT = `${HOME}/.claude/projects/-Users-test-Projects-x/sid.jsonl`
 
 // The engine stand-ins: a file system in memory (the switch file and handoffs), usage, model.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function engine(on: any, opts: { switches?: Record<string, unknown>; tokens?: number } = {}) {
+function engine(on: any, opts: { switches?: Record<string, unknown>; tokens?: number; transcript?: string } = {}) {
   const files = new Map<string, string>()
   if (opts.switches) files.set(SW, JSON.stringify(opts.switches))
   const forks: string[] = []
@@ -28,10 +32,27 @@ function engine(on: any, opts: { switches?: Record<string, unknown>; tokens?: nu
   on('session.id', async () => ({ value: 'sid' }) as never)
   on('session.model', async () => ({ value: 'opus' }) as never)
   on('session.messages', async () => ({ value: [{ role: 'user', text: 'Build the cache clock', toolUses: [] }] }) as never)
+  // What a fork answers: tests change cfg.usage (a ping that finds the cache cold) or cfg.fail.
+  const cfg = { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1, cache_creation_input_tokens: 0 }, fail: false }
+  const toasts: string[] = []
+  const typed: string[] = []
   on('model.fork', async (_: unknown, e: { prompt: string }) => {
     forks.push(e.prompt)
-    return { value: { isAnswered: true, text: '# Handoff: cache clock\n## Goal\nShip it.', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1, cache_creation_input_tokens: 0 } } } as never
+    if (cfg.fail) return { value: { isAnswered: false, reason: 'api-error', status: 529, error: 'overloaded', usage: { ...cfg.usage, cache_read_input_tokens: 0 } } } as never
+    return { value: { isAnswered: true, text: '# Handoff: cache clock\n## Goal\nShip it.', usage: cfg.usage } } as never
   })
+  on('ui.toast', async (_: unknown, e: { text: string }) => {
+    toasts.push(e.text)
+    return { value: undefined } as never
+  })
+  on('prompt.submit', async (_: unknown, e: { text: string }) => {
+    typed.push(e.text)
+    return { text: e.text } as never
+  })
+  // This chat's transcript, where the cache lifetime is read from.
+  if (opts.transcript !== undefined) files.set(TRANSCRIPT, opts.transcript)
+  on('fs.list', async (_: unknown, e: { path: string }) => ({ value: e.path === `${HOME}/.claude/projects` ? [{ name: '-Users-test-Projects-x', kind: 'dir' }] : [] }) as never)
+  on('fs.stat', async (_: unknown, e: { path: string }) => ({ value: { kind: 'file', size: (files.get(e.path) ?? '').length, mtimeMs: 0 } }) as never)
   on('turn.start', async (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }) as never)
   on('turn.complete', async (_: unknown, e: { answer: string }) => ({ text: e.answer }) as never)
   on('tool.call', async () => ({ result: 'ok' }) as never)
@@ -40,7 +61,7 @@ function engine(on: any, opts: { switches?: Record<string, unknown>; tokens?: nu
     const { Text } = $.ui.resolve(e)
     return <Text>REST</Text>
   })
-  return { files, forks }
+  return { files, forks, toasts, typed, cfg }
 }
 
 const USAGE = { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 150_000, cache_creation_input_tokens: 2_000, model: 'claude' }
@@ -149,5 +170,213 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const v = await band($, surface)
     expect(await v.find({ type: 'Text', text: /· 60:00/ })).toBeDefined()
     expect((await $.command.run({ command: 'cacheclock' } as never)).text).toBe('Cache Clock hidden.')
+  })
+}
+
+// ---------------------------------------------------------------- keep warm
+
+const reply = (cc: Record<string, number>, extra: Record<string, unknown> = {}) =>
+  JSON.stringify({ type: 'assistant', ...extra, message: { usage: { input_tokens: 2, cache_read_input_tokens: 150_000, cache_creation_input_tokens: 500, cache_creation: cc } } })
+const ONE_HOUR = [reply({ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 500 }), ''].join('\n')
+
+// Lets what a timer or a press started (a ping and its state writes) finish.
+const settle = async (_$: any) => {
+  const g = globalThis as { setTimeout?: (f: () => void, ms: number) => unknown }
+  if (typeof g.setTimeout === 'function') await new Promise<void>(r => g.setTimeout?.(r, 4))
+  else for (let i = 0; i < 200; i += 1) await Promise.resolve()
+}
+// Advances the clock in 15 s steps, so each ping lands before the next step.
+const pass = async ($: any, clock: { advance: (ms: number) => Promise<unknown> | unknown }, ms: number) => {
+  for (let left = ms; left > 0; left -= 15_000) {
+    await clock.advance(Math.min(15_000, left))
+    await settle($)
+  }
+}
+const say = ($: any, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
+
+test('the break-even count: 11 pings at 5 min, 19 at 1 hour', () => {
+  expect(breakEvenPings(5 * 60_000)).toBe(11)
+  expect(breakEvenPings(3_600_000)).toBe(19)
+  expect(leadMs(5 * 60_000)).toBe(60_000)
+  expect(leadMs(3_600_000)).toBe(180_000)
+  expect(spanText(5 * 60_000)).toBe('about 45 min')
+  expect(spanText(3_600_000)).toBe('about 18 h')
+  expect(autoWarning(5 * 60_000)).toBe('past 11 pings (about 45 min) it costs more than going cold once')
+})
+
+test('the cache lifetime is read from the newest main-thread reply', () => {
+  const h = reply({ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 500 })
+  const m = reply({ ephemeral_5m_input_tokens: 500, ephemeral_1h_input_tokens: 0 })
+  const both = reply({ ephemeral_5m_input_tokens: 9, ephemeral_1h_input_tokens: 500 })
+  const none = reply({ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 })
+  const helper = reply({ ephemeral_5m_input_tokens: 500, ephemeral_1h_input_tokens: 0 }, { isSidechain: true })
+  expect(ttlFromTranscript([m, h, ''].join('\n')), 'the newest wins').toBe('1h')
+  expect(ttlFromTranscript([h, m].join('\n'))).toBe('5m')
+  expect(ttlFromTranscript([h, none, helper].join('\n')), 'a reply that wrote nothing and a helper are skipped').toBe('1h')
+  expect(ttlFromTranscript(both), 'any 5 min entry goes cold first').toBe('5m')
+  expect(ttlFromTranscript(`{"type":"assistant","message":{"usage":{"cache_creation":{"ephemer\n${h}`), 'a cut first line is skipped').toBe('1h')
+  expect(ttlFromTranscript('{"type":"user"}\n')).toBeUndefined()
+})
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`Keep warm: one ping, and the clock starts again (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { forks, toasts } = engine(on, { switches: SHOWN })
+    const clock = mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    await pass($, clock, 2 * 60_000)
+    let v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /· 3:00/ })).toBeDefined()
+    expect(await v.find({ key: 'cacheclock-warm' }), 'Keep warm is offered while warm').toBeDefined()
+    expect(await v.find({ key: 'cacheclock-auto' }), 'and Auto beside it').toBeDefined()
+
+    await v.press({ key: 'cacheclock-warm' })
+    await settle($)
+    expect(forks.length, 'one ping went out').toBe(1)
+    expect(forks[0]).toContain('Keep-warm check')
+    v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /· 5:00/ }), 'the lifetime started again').toBeDefined()
+    expect(toasts, 'a ping that worked is quiet').toEqual([])
+    await pass($, clock, 6 * 60_000)
+    expect(forks.length, 'one ping only').toBe(1)
+  })
+
+  test(`Auto: warns first, pings before each cold, stops at break-even (${surface})`, { timeoutMs: 60000 }, async ($, on) => {
+    const { forks, toasts } = engine(on, { switches: SHOWN })
+    const clock = mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    await pass($, clock, 60_000)
+    let v = await band($, surface)
+    await v.press({ key: 'cacheclock-auto' })
+    v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /auto keep warm: past 11 pings \(about 45 min\) it costs more than going cold once/ }), 'the cost warning').toBeDefined()
+    expect(forks.length, 'nothing is sent before Start').toBe(0)
+    await v.press({ key: 'cacheclock-auto-cancel' })
+    v = await band($, surface)
+    expect(await v.find({ key: 'cacheclock-auto-start' }), 'Cancel puts the warning away').toBeUndefined()
+
+    await v.press({ key: 'cacheclock-auto' })
+    v = await band($, surface)
+    await v.press({ key: 'cacheclock-auto-start' })
+    v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /auto 0 of 11/ })).toBeDefined()
+    expect(await v.find({ key: 'cacheclock-auto-stop' })).toBeDefined()
+
+    await pass($, clock, 2.5 * 60_000) // 3:30 after the reply: 1:30 left
+    expect(forks.length, 'no ping while there is time').toBe(0)
+    await pass($, clock, 45_000) // 4:15: inside the last minute
+    expect(forks.length, 'a ping in the last minute').toBe(1)
+    v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /auto 1 of 11/ })).toBeDefined()
+    expect(await v.find({ type: 'Text', text: /· 4:\d\d · auto/ }), 'the clock started again').toBeDefined()
+
+    await pass($, clock, 50 * 60_000)
+    expect(forks.length, 'it stops at the break-even count').toBe(11)
+    expect(toasts.at(-1)).toBe('Auto keep warm stopped after 11 pings. One more would cost more than letting the cache go cold.')
+    v = await band($, surface)
+    expect(await v.find({ key: 'cacheclock-auto-stop' }), 'Auto is over').toBeUndefined()
+    expect(await v.find({ type: 'Text', text: /cold/ }), 'and the cache went cold after it').toBeDefined()
+    expect(await v.find({ key: 'cacheclock-warm' }), 'a cold cache has nothing to keep warm').toBeUndefined()
+  })
+
+  test(`Auto stops when the person sends a message, and when a ping finds the cache cold (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { forks, toasts, cfg } = engine(on, { switches: SHOWN })
+    const clock = mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    const on1 = await $.command.run({ command: 'keepwarm', args: 'auto' } as never)
+    expect(on1.text).toContain('at most 11 (about 45 min)')
+    expect(on1.text).toContain('past 11 pings (about 45 min) it costs more than going cold once')
+    await say($, 'ok next, fix the header')
+    expect(toasts.at(-1)).toBe('Auto keep warm stopped: you sent a message.')
+    await pass($, clock, 6 * 60_000)
+    expect(forks.length, 'no ping after the person came back').toBe(0)
+
+    await turn($, 't2')
+    await $.command.run({ command: 'keepwarm', args: 'auto' } as never)
+    cfg.usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 180_000 }
+    await pass($, clock, 4.5 * 60_000)
+    expect(forks.length).toBe(1)
+    expect(toasts.at(-1)).toBe('Auto keep warm stopped: the cache had already gone cold, so that ping re-wrote 180k.')
+    await pass($, clock, 10 * 60_000)
+    expect(forks.length, 'it does not pay for a second re-write').toBe(1)
+  })
+
+  test(`Auto gives up after two failed pings (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { forks, toasts, cfg } = engine(on, { switches: SHOWN })
+    const clock = mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    await $.command.run({ command: 'keepwarm', args: 'auto' } as never)
+    cfg.fail = true
+    await pass($, clock, 6 * 60_000)
+    expect(forks.length, 'one retry, then it stops').toBe(2)
+    expect(toasts.at(-1)).toBe('Auto keep warm stopped: the API answered 529.')
+  })
+
+  test(`a 1 hour cache is read from the chat: 60:00 and a 19-ping limit (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    engine(on, { switches: SHOWN, transcript: ONE_HOUR })
+    mock.store(on)
+    mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    await settle($)
+    let v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /· 60:00/ }), 'the hour the reply was written with').toBeDefined()
+    await v.press({ key: 'cacheclock-auto' })
+    v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /past 19 pings \(about 18 h\)/ })).toBeDefined()
+    await v.press({ key: 'cacheclock-auto-cancel' })
+
+    expect((await $.command.run({ command: 'cacheclock', args: 'ttl 5m' } as never)).text).toBe('Cache lifetime set to 5 min.')
+    v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /· 5:00/ }), 'a lifetime set by hand wins').toBeDefined()
+    expect((await $.command.run({ command: 'cacheclock', args: 'ttl auto' } as never)).text).toBe('Cache lifetime read from the chat again: 1 h.')
+  })
+
+  test(`/keepwarm shows a hidden clock and pings once; a cold cache is left alone (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { files, forks } = engine(on)
+    const clock = mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    expect((await $.command.run({ command: 'keepwarm' } as never)).text).toBe("Nothing to keep warm yet. It works after Claude's first reply.")
+    await turn($, 't1')
+    await pass($, clock, 60_000)
+    expect((await $.command.run({ command: 'keepwarm' } as never)).text).toBe('Cache kept warm: 5:00 on the clock again. One ping costs about a tenth of re-reading the chat.')
+    expect(JSON.parse(files.get(SW) ?? '{}')['cacheclock:hidden'], 'keep warm never runs out of sight').toBe(false)
+    expect(forks.length).toBe(1)
+
+    await pass($, clock, 6 * 60_000)
+    const v = await band($, surface)
+    expect(await v.find({ key: 'cacheclock-warm' })).toBeUndefined()
+    expect((await $.command.run({ command: 'keepwarm' } as never)).text).toContain('already cold')
+    expect(forks.length, 'no ping into a cold cache').toBe(1)
+    expect((await $.command.run({ command: 'keepwarm', args: 'off' } as never)).text).toBe('Auto keep warm was not on.')
+  })
+}
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`Mods tab "Keep warm": Auto after every reply starts by itself; Off shows only the clock (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { forks } = engine(on, { switches: { ...SHOWN, 'cacheclock:keepwarm': 'auto' } })
+    const clock = mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    let v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /auto 0 of 11/ }), 'Auto started after the reply').toBeDefined()
+    await pass($, clock, 4.5 * 60_000)
+    expect(forks.length).toBe(1)
+  })
+
+  test(`Mods tab "Keep warm: Off": no buttons, and /keepwarm says so (${surface})`, { timeoutMs: 30000 }, async ($, on) => {
+    const { forks } = engine(on, { switches: { ...SHOWN, 'cacheclock:keepwarm': 'off' } })
+    mock.clock(on, { now: 1_000_000 })
+    await $.session.start(START(surface))
+    await turn($, 't1')
+    const v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /· 5:00/ })).toBeDefined()
+    expect(await v.find({ key: 'cacheclock-warm' })).toBeUndefined()
+    expect(await v.find({ key: 'cacheclock-auto' })).toBeUndefined()
+    expect((await $.command.run({ command: 'keepwarm' } as never)).text).toBe('Keep warm is off in the Mods tab (Cache Clock, Keep warm).')
+    expect(forks.length).toBe(0)
   })
 }

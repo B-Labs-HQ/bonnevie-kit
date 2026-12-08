@@ -96,7 +96,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const off = (await $.command.run({ command: 'helpers', args: '' } as never)) as { text?: string }
     expect(off.text).toBe('Helpers is off. Turn it on in the Mods tab.')
     expect(w.opened).toEqual([])
-    await $.command.run({ command: 'tasks', args: '' } as never)
+    await $.command.run({ command: 'todo', args: '' } as never)
     expect(w.opened).toEqual(['bonnevie'])
     const pane = await mountPane($, surface)
     expect(await pane.find({ type: 'Text', text: 'No to-do list yet.' })).toBeDefined()

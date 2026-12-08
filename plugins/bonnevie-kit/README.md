@@ -4,7 +4,7 @@ Everything that makes Claude Code nicer to work in, in one plugin and one pane t
 
 | Feature | What it does for you | Command |
 |---|---|---|
-| Tasks | Claude's to-do list as a progress line above the prompt and a Tasks tab | `/tasks` |
+| Tasks | Claude's to-do list as a progress line above the prompt and a Tasks tab | `/todo` |
 | Helpers | Live cards for subagents: what each is doing, its steps and its cost | `/helpers` |
 | Think | Picks one thinking lens (Socrates, Munger, Popper...) for real questions | `/think` |
 | Handoff | Near the context limit, writes a handoff and moves the work to a fresh chat | `/refresh` |

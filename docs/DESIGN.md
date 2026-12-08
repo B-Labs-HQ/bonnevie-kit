@@ -30,7 +30,7 @@ plugins/bonnevie-kit/
   - **Off:** the feature draws nothing, injects nothing, sends nothing. Its command replies "<Title> is off. Turn it on in the Mods tab."
   - **Manual:** it never offers or acts by itself; its command still works.
   - **Hidden:** it stays on but out of sight.
-- **One pane: the hub.** The pane id is `bonnevie` and its title is `BonnevieLabs`. It has three tabs inside it: **Tasks · Helpers · Mods**. The hub (`features/hub.tsx`) draws the frame and the tab strip, and calls `renderTasksTab(ctx)` and `renderHelpersTab(ctx)`, which `tasks.tsx` and `helpers.tsx` export. The Mods tab lives in hub.tsx. `/kit` opens the hub. `/tasks` opens it on Tasks, `/helpers` on Helpers, and `/mods` on Mods.
+- **One pane: the hub.** The pane id is `bonnevie` and its title is `BonnevieLabs`. It has three tabs inside it: **Tasks · Helpers · Mods**. The hub (`features/hub.tsx`) draws the frame and the tab strip, and calls `renderTasksTab(ctx)` and `renderHelpersTab(ctx)`, which `tasks.tsx` and `helpers.tsx` export. The Mods tab lives in hub.tsx. `/kit` opens the hub. `/todo` opens it on Tasks, `/helpers` on Helpers, and `/mods` on Mods.
 
 ## The look (BonnevieLabs™ design preferences)
 
@@ -55,7 +55,7 @@ plugins/bonnevie-kit/
 - **Other sources:** also mirror the built-in `TodoWrite` tool's list when Claude uses that.
 - **Storage:** keep the plan per chat in `$.state` (`tasksPlan`). Also write it to `<config>/mods-state/plan-<session id>.json` so it survives a reload.
 - **Nudges:** one quiet nudge through tool.call's additional context. When Claude has made 3 or more tool calls in a turn with no plan, say once: "Tasks: no plan yet. Call plan with every step, so the user sees your progress." When the plan hasn't changed in 8 tool calls and a step is in_progress, say once: "Tasks: the plan has not changed in a while. If a step finished, call plan with the full list now." At most one nudge per kind per turn. None in manual mode.
-- **Band above the prompt:** auto mode, shown, while a plan has unfinished steps. The b. mark, the plan title (INK, medium), "· 2 of 5" (MUTED), then the hairline. Hidden when finished or empty. Manual mode: no band unless `/tasks` was used in this chat.
+- **Band above the prompt:** auto mode, shown, while a plan has unfinished steps. The b. mark, the plan title (INK, medium), "· 2 of 5" (MUTED), then the hairline. Hidden when finished or empty. Manual mode: no band unless `/todo` was used in this chat.
 - **Tasks tab** (`renderTasksTab(ctx)`): a glass card with:
   - Header: the b. mark, the plan title and "2 of 5" on the right.
   - The hairline.

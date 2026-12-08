@@ -120,7 +120,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(composed.sections.some(s => s.id === 'bonnevie-kit:tasks')).toBe(false)
     const band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
     expect(await band.find({ text: 'REST' }), 'other bands still draw').toBeDefined()
-    const r = (await $.command.run({ command: 'tasks', args: '' } as never)) as { text?: string }
+    const r = (await $.command.run({ command: 'todo', args: '' } as never)) as { text?: string }
     expect(r.text).toBe('Tasks is off. Turn it on in the Mods tab.')
     expect(w.opened).toEqual([])
   })
@@ -148,7 +148,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(w.opened).toEqual([])
     let band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
     expect(await band.find({ type: 'Text', text: 'Job' })).toBeUndefined()
-    await $.command.run({ command: 'tasks', args: '' } as never)
+    await $.command.run({ command: 'todo', args: '' } as never)
     expect(w.opened).toEqual(['bonnevie'])
     band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
     expect(await band.find({ type: 'Text', text: 'Job' })).toBeDefined()

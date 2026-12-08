@@ -25,7 +25,7 @@ const TABS: readonly { id: HubTab; label: string }[] = [
 
 const COMMANDS = [
   { name: 'kit', description: 'Open the BonnevieLabs pane' },
-  { name: 'tasks', description: "Show Claude's to-do list" },
+  { name: 'todo', description: "Show Claude's to-do list" },
   { name: 'helpers', description: 'Show the subagents of this chat' },
   { name: 'mods', description: 'Turn the kit’s features on, off, manual or hidden' },
 ] as const
@@ -132,7 +132,7 @@ export function registerHub(on: On) {
     return { text: 'BonnevieLabs pane open.' }
   })
 
-  on('command.run', { command: 'tasks' }, async $ => {
+  on('command.run', { command: 'todo' }, async $ => {
     if (!isOn('tasks')) return { text: offLine('Tasks') }
     await update($, tasksSummoned, () => true)
     await openHub($, 'tasks')

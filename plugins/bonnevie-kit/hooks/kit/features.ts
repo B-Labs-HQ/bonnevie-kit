@@ -32,7 +32,7 @@ export type Feature = {
 }
 
 export const FEATURES: readonly Feature[] = [
-  { id: 'tasks', title: 'Tasks', what: "Claude's to-do list as a progress line above the prompt and a Tasks tab.", command: '/tasks', hasMode: true, hasHide: true },
+  { id: 'tasks', title: 'Tasks', what: "Claude's to-do list as a progress line above the prompt and a Tasks tab.", command: '/todo', hasMode: true, hasHide: true },
   { id: 'helpers', title: 'Helpers', what: 'Live cards for subagents: what each is doing, its steps and its cost.', command: '/helpers', hasMode: true, hasHide: true },
   { id: 'think', title: 'Think', what: 'Picks one thinking lens (Socrates, Munger, Popper...) for real questions.', command: '/think', hasMode: true, hasHide: false },
   { id: 'handoff', title: 'Handoff', what: 'Near the context limit, writes a handoff and moves the work to a fresh chat.', command: '/refresh', hasMode: true, hasHide: true },

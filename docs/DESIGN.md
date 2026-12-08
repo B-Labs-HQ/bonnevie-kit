@@ -99,7 +99,7 @@ plugins/bonnevie-kit/
 - **Tool:** a `refresh` tool lets Claude start it when the person asks.
 
 ### brief (Brief)
-- **Auto mode:** on `prompt.submit` of a long, loose prompt (about 300+ words, no clear structure), use the engine's question dialog to ask "Shape this into a brief first?" (yes / no).
+- **Auto mode:** on `prompt.submit` of a long, loose prompt (about 120+ words, no clear structure), use the engine's question dialog to ask "Shape this into a brief first?" (yes / no).
   - On yes, ask up to 3 short questions about real gaps or clashes (a small model call decides them), then put a four-part brief in the prompt box for the person to check and send: **The job · Why · Guardrails · Done means**.
   - Never change the prompt without a yes.
 - **Manual mode:** no offer.
@@ -148,7 +148,7 @@ plugins/bonnevie-kit/
 - **handoff, Open:** opens the file with the system opener (`open` on macOS, `start` on Windows, `xdg-open` elsewhere, picked from the home folder's shape); where that fails it shows the path. Links in the band can't do it: the desktop app opens only https links from mods.
 - **handoff, Hide and Close:** hide the offer for the rest of this chat. A `/compact` brings it back. The `refresh` tool (`mcp__bonnevie-kit__refresh`) waits for the whole run and returns the path.
 - **brief, command name:** Claude Code ships its own `/brief` and refuses a plugin registering that name, so the command is **`/shape`** (`/shape <text>` shapes that text, `/shape` alone shapes the next prompt). `kit/features.ts` still lists `/brief` for the Mods tab and needs that one word changed.
-- **brief, how the hold works:** on Yes the prompt is dropped (the engine shows the drop line "Brief: shaping your prompt...") and the brief is written to the box with `$.prompt.fill`; if the box already holds a new draft the brief is appended under it. If the box can't take it, the brief goes to the clipboard with a toast. Any failure puts the original prompt back in the box. Prompts with pasted images or files are never offered (a drop would lose them). The offer counts words (300+) and treats 3+ list items, headings or labelled lines as structured. Questions: one `haiku` call; the brief: one `sonnet` call. Each question is the engine's dialog with 2-3 model-written options plus its own free-text Other.
+- **brief, how the hold works:** on Yes the prompt is dropped (the engine shows the drop line "Brief: shaping your prompt...") and the brief is written to the box with `$.prompt.fill`; if the box already holds a new draft the brief is appended under it. If the box can't take it, the brief goes to the clipboard with a toast. Any failure puts the original prompt back in the box. Prompts with pasted images or files are never offered (a drop would lose them). The offer counts words (120+) and treats 3+ list items, headings or labelled lines as structured. Questions: one `haiku` call; the brief: one `sonnet` call. Each question is the engine's dialog with 2-3 model-written options plus its own free-text Other.
 - **rules, detection:** a regex for correction phrasing ("no", "don't", "I told you", "stop doing", "always/never", "you forgot", "not what I asked", "from now on"...) gates one `haiku` call that sees the correction and the last assistant reply and drafts the rule, or answers NONE. Drafting runs after the prompt is in, so it never delays the turn. Corrections phrased without those words are missed. Duplicates are matched on letters and digits only, case-insensitive, within the section. The date is the machine's local date. **Open** uses the system opener (`open`, `xdg-open`, `cmd /c start`), as handoff does; desktop links from mods open only https.
 - **screenshare, what is covered:** prompts (`UserMessage`), replies (`AssistantMessage`), slash-command output (`CommandOutput`), tool rows and results (`ToolUse` input and output, `ToolResult` output, every string inside them). Not covered: the one-line counts of folded tool groups (`ToolGroup`), the question dialog, toasts, the status line, other features' bands and the hub pane (subagent descriptions, plan steps), the prompt box while typing, and anything outside the transcript. The bars are `▒` characters: a text rewrite can't set colour, and a medium shade reads as neutral grey on light and dark themes. Detection is pattern-based: emails; phone numbers with `+`, brackets or grouped digits (dates, versions, IPs and ids are left alone); amounts with a currency sign or code; names after Mr/Ms/Dr/Dear/Hi or two capitalised words after from/to/with/cc/by (which also covers some product names); and the person's own list (`/screenshare add|remove <name>`, kept in the plugin store, shared by every chat). Masking is per chat and starts off. A name typed after `add` is masked in the command's echo row.
 
@@ -168,4 +168,8 @@ plugins/bonnevie-kit/
 
 ## v0.1.4 changes
 
-- Brief offers less: only for prompts of about 300+ words (was 120), and one No stops the offer for the rest of that chat.
+- Brief briefly offered less (300 words, one No silences the chat); undone in v0.1.5.
+
+## v0.1.5 changes
+
+- Brief ignores tagged blocks (pasted or injected context) and [Image] lines when counting words, so a short ask is not offered a brief. The offer stays at 120+ words and asks every time a brain dump comes in.

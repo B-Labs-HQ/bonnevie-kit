@@ -7,7 +7,7 @@ import { cleanBrief, COMMAND, isLoose, OFFER, parseGaps } from './brief'
 const HOME = '/home/t'
 const SWITCHES = `${HOME}/.claude/mods/switches.json`
 const USAGE = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
-const LONG = Array.from({ length: 340 }, (_, i) => `word${i}`).join(' ')
+const LONG = Array.from({ length: 140 }, (_, i) => `word${i}`).join(' ')
 const BRIEF = 'The job: build the page.\nWhy: launch.\nGuardrails: no new deps.\nDone means: tests pass.'
 const PRESENT = { isFullscreen: false, columns: 100 }
 
@@ -62,6 +62,8 @@ describe('brief: pure parts', () => {
   test('long loose prompts are offered, short or structured ones are not', () => {
     expect(isLoose(LONG)).toBe(true)
     expect(isLoose('fix the bug')).toBe(false)
+    expect(isLoose(`fix the bug <pasted_content id="1">${LONG}</pasted_content>`)).toBe(false)
+    expect(isLoose(`fix the bug\n[Image: source: /tmp/a.png]\n<system-reminder>${LONG}</system-reminder>`)).toBe(false)
     expect(isLoose(`${LONG}\n- one\n- two\n- three`)).toBe(false)
   })
   test('gaps parse from the model reply, capped at 3', () => {
@@ -102,14 +104,13 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(w.filled).toEqual([])
     })
 
-    test('auto: after a No it does not ask again in the same chat', async ($, on) => {
+    test('auto: it asks every time a brain dump comes in', async ($, on) => {
       const w = world(on, { answers: ['No', 'No'] })
       await start($)
       await send($, LONG)
       await send($, LONG)
       await w.clock.settle()
-      expect(w.asked).toEqual([OFFER])
-      expect(w.submitted).toEqual([LONG, LONG])
+      expect(w.asked).toEqual([OFFER, OFFER])
     })
 
     test('a failed brief puts the original prompt back in the box', async ($, on) => {

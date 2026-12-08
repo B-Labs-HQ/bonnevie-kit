@@ -136,7 +136,7 @@ export function registerCacheclock(on: On) {
         name: 'cacheclock',
         description: 'Show or hide the cache countdown. `/cacheclock ttl 1h` sets the cache lifetime.',
         argumentHint: '[ttl 5m|1h]',
-      })
+      }).catch(() => undefined) // another plugin may own the name already: never take the session down
     } catch {
       // registration refused
     }

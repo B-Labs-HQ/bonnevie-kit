@@ -175,7 +175,7 @@ export function registerBrief(on: On) {
         name: 'shape',
         description: 'Shape a long prompt into a brief: The job, Why, Guardrails, Done means.',
         argumentHint: '[text]',
-      })
+      }).catch(() => undefined) // another plugin may own the name already: never take the session down
     } catch {
       // The offer still works without the command.
     }

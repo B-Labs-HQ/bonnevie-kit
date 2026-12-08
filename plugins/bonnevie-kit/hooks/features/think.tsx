@@ -87,7 +87,7 @@ export function registerThink(on: On) {
         'Pick how Claude reasons in this chat: "/think" opens the picker, "/think auto", "/think off", "/think socrates" (or feynman, munger, popper, bayes, aristotle, taleb, suntzu), "/think socrates <question>" for one message, "/think list"',
       argumentHint: '[auto|off|list|<thinker>] [question]',
       immediate: true,
-    })
+    }).catch(() => undefined) // another plugin may own the name already: never take the session down
     return next(e)
   })
 

@@ -225,7 +225,7 @@ export function registerRules(on: On) {
       await $.command.register({
         name: 'rules',
         description: 'Save your last correction as a rule Claude keeps.',
-      })
+      }).catch(() => undefined) // another plugin may own the name already: never take the session down
     } catch {
       // The band still works without the command.
     }

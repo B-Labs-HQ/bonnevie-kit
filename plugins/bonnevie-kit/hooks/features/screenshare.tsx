@@ -203,7 +203,7 @@ export function registerScreenshare(on: On) {
         description: 'Cover emails, phone numbers, amounts and names on screen while you record.',
         argumentHint: '[add <name> | remove <name>]',
         immediate: true,
-      })
+      }).catch(() => undefined) // another plugin may own the name already: never take the session down
     } catch {
       // The command is a convenience; masking still follows the state.
     }

@@ -2,6 +2,6 @@
   "name": "bonnevielabs",
   "owner": { "name": "BonnevieLabs™" },
   "plugins": [
-    { "name": "bonnevie-kit", "source": "./plugins/bonnevie-kit", "version": "0.1.0", "description": "BonnevieLabs™ Kit for Claude Code: everything in one pane that blends into Claude." }
+    { "name": "bonnevie-kit", "source": "./plugins/bonnevie-kit", "version": "0.1.1", "description": "BonnevieLabs™ Kit for Claude Code: everything in one pane that blends into Claude." }
   ]
 }

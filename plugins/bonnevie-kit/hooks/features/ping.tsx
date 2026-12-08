@@ -261,7 +261,7 @@ export function registerPing(on: On, options: PluginOptions = {}) {
         'Phone pings on Telegram for this chat: "/ping" pings once when this turn or the next ends, "/ping on" at every turn end that matters, "/ping off", "/ping test", "/ping setup" connects your own Telegram bot',
       argumentHint: '[on|off|test|setup]',
       immediate: true,
-    })
+    }).catch(() => undefined) // another plugin may own the name already: never take the session down
     await $.tool.register({
       name: 'offer',
       description:

@@ -2,12 +2,13 @@ import { expect, mock, test } from 'claude-code/testing'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
-type World = { json?: string; opened: string[]; surface: 'desktop' | 'terminal' }
+type World = { keepAutoOpen?: boolean; json?: string; opened: string[]; surface: 'desktop' | 'terminal' }
 
 const HOME = '/Users/test'
 const SW = `${HOME}/.claude/mods/switches.json`
 
 function engine(on: Any, w: World) {
+  if (!w.keepAutoOpen) w.json = JSON.stringify({ autoopen: false, ...(w.json ? JSON.parse(w.json) : {}) })
   on('session.start', async (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }) as never)
   on('command.register', async () => ({ value: undefined }) as never)
   on('tool.register', async () => ({ value: { tool: 'x' } }) as never)
@@ -125,5 +126,21 @@ test('desktop widget: a glance with no tab strip', async ($, on) => {
   await $.command.run({ command: 'mods', args: '' } as never)
   const pane = await mountPane($, 'desktop', 'widget')
   expect(await pane.find({ key: 'tab:tasks' })).toBeUndefined()
-  expect(await pane.find({ type: 'Text', text: /of 9 on/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /of 10 on/ })).toBeDefined()
+})
+
+test('open on start: a new chat opens the pane by itself (desktop)', async ($, on) => {
+  const w: World = { opened: [], surface: 'desktop', keepAutoOpen: true }
+  engine(on, w)
+  mock.clock(on)
+  await $.session.start(START('desktop'))
+  expect(w.opened).toEqual(['bonnevie'])
+})
+
+test('open on start off in the Mods tab: the pane stays shut (desktop)', async ($, on) => {
+  const w: World = { opened: [], surface: 'desktop', keepAutoOpen: true, json: JSON.stringify({ autoopen: false }) }
+  engine(on, w)
+  mock.clock(on)
+  await $.session.start(START('desktop'))
+  expect(w.opened).toEqual([])
 })

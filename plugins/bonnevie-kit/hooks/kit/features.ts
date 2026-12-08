@@ -15,6 +15,7 @@ export type FeatureId =
   | 'ping'
   | 'cacheclock'
   | 'screenshare'
+  | 'autoopen'
 
 export type Feature = {
   id: FeatureId
@@ -41,4 +42,5 @@ export const FEATURES: readonly Feature[] = [
   { id: 'ping', title: 'Ping', what: 'Pings your phone on Telegram when a long job finishes.', command: '/ping', hasMode: true, hasHide: false },
   { id: 'cacheclock', title: 'Cache Clock', what: "Counts down until this chat's cache goes cold and replies get slower and pricier.", command: '/cacheclock', hasMode: false, hasHide: true, hiddenByDefault: true },
   { id: 'screenshare', title: 'Screen Share', what: 'Covers emails, phone numbers, amounts and names while you record.', command: '/screenshare', hasMode: false, hasHide: false },
+  { id: 'autoopen', title: 'Open on start', what: 'Opens this pane beside the chat when a new chat starts, so you never need /kit.', command: '/kit', hasMode: false, hasHide: false },
 ]

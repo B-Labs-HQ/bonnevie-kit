@@ -160,3 +160,8 @@ plugins/bonnevie-kit/
 
 ## Change history
 - 2026-12-08: created. v0.1.0 built by four parallel builders from this spec (clean room), 143 tests pass. `/brief` became `/shape` (Claude Code ships its own /brief). Helper cost shown as an estimate (~$). Published on GitHub.
+
+## v0.1.3 changes
+
+- The b. mark in the tab strip is bigger (24px), and cards have more padding (2 across, 1 down) so text no longer hugs the edge.
+- New Mods switch, "Open on start" (on by default): a new chat opens the pane beside the chat without `/kit`. Turn it off in the Mods tab.

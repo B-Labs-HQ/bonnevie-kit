@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
-type World = { json?: string; files: Record<string, string>; opened: string[]; surface: 'desktop' | 'terminal' }
+type World = { keepAutoOpen?: boolean; json?: string; files: Record<string, string>; opened: string[]; surface: 'desktop' | 'terminal' }
 
 const HOME = '/Users/test'
 const SW = `${HOME}/.claude/mods/switches.json`
@@ -10,6 +10,7 @@ const PLAN = 'mcp__bonnevie-kit__plan'
 
 // The engine beneath the plugin: switch file, files, panes, tools.
 function engine(on: Any, w: World) {
+  if (!w.keepAutoOpen) w.json = JSON.stringify({ autoopen: false, ...(w.json ? JSON.parse(w.json) : {}) })
   on('session.start', async (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }) as never)
   on('command.register', async () => ({ value: undefined }) as never)
   on('tool.register', async () => ({ value: { tool: 'x' } }) as never)

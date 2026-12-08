@@ -90,13 +90,13 @@ export function card(ctx: Pick<TabCtx, 'els' | 'isDesk'>, children: unknown, key
   const k = key ? { key } : {}
   if (ctx.isDesk) {
     return (
-      <Box {...k} flexDirection="column" backgroundColor={GLASS_BG} borderStyle="round" borderColor={GLASS_EDGE} paddingX={1} paddingY={0}>
+      <Box {...k} flexDirection="column" backgroundColor={GLASS_BG} borderStyle="round" borderColor={GLASS_EDGE} paddingX={2} paddingY={1}>
         {children as never}
       </Box>
     )
   }
   return (
-    <Box {...k} flexDirection="column" borderStyle="round" borderDimColor paddingX={1}>
+    <Box {...k} flexDirection="column" borderStyle="round" borderDimColor paddingX={2}>
       {children as never}
     </Box>
   )

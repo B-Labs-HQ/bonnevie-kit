@@ -6,9 +6,9 @@ import type { EngineInterface } from 'claude-code'
 import type { On } from '../kit/on'
 import { FEATURES } from '../kit/features'
 import type { Feature } from '../kit/features'
-import { flip, isHidden, isManual, isOn } from '../kit/config'
+import { flip, isHidden, isManual, isOn, refreshSwitches } from '../kit/config'
 import { ACCENT_TEXT, GLASS_BG, GLASS_EDGE } from '../kit/brand'
-import { HUB_PANE, card, ink, makeCtx, mark, muted, noteViewport, openHub } from '../kit/ui'
+import { HUB_PANE, card, ink, makeCtx, mark, mayAutoOpen, muted, noteViewport, openHub } from '../kit/ui'
 import type { HubTab, TabCtx } from '../kit/ui'
 import { renderTasksTab } from './tasks'
 import { renderHelpersTab } from './helpers'
@@ -53,7 +53,7 @@ function tabStrip($: EngineInterface, ctx: TabCtx, current: HubTab) {
         )
         // The current tab is a glass pill on desktop; on the terminal, silver text.
         return ctx.isDesk ? (
-          <Box backgroundColor={GLASS_BG} borderStyle="round" borderColor={GLASS_EDGE} paddingX={1}>
+          <Box backgroundColor={GLASS_BG} borderStyle="round" borderColor={GLASS_EDGE} paddingX={2}>
             {label}
           </Box>
         ) : (
@@ -61,7 +61,7 @@ function tabStrip($: EngineInterface, ctx: TabCtx, current: HubTab) {
         )
       })}
      </Box>
-     {mark(ctx.els)}
+     {mark(ctx.els, 24)}
     </Box>
   )
 }
@@ -120,6 +120,13 @@ export function renderModsTab($: EngineInterface, ctx: TabCtx) {
 export function registerHub(on: On) {
   on('session.start', { cwd: /.?/ }, async ($, e, next) => {
     const r = await next(e)
+    // Open the kit beside the chat at the start, unless the Mods tab says not to.
+    try {
+      await refreshSwitches($)
+      if (isOn('autoopen') && (await mayAutoOpen($))) await openHub($, await read($, hubTab))
+    } catch {
+      // A pane that will not open must not stop the commands registering.
+    }
     for (const c of COMMANDS) {
       try {
         await $.command.register({ name: c.name, description: c.description })

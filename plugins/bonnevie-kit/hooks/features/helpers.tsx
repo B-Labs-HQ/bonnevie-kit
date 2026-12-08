@@ -199,7 +199,6 @@ export async function renderHelpersTab($: EngineInterface, ctx: TabCtx) {
   const header = (
     <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
       <Box flexDirection="row" alignItems="center" gap={1}>
-        {mark(ctx.els)}
         <Text size="footnote" weight="medium" {...ink(ctx.isDesk)}>
           {list.length} {list.length === 1 ? 'subagent' : 'subagents'}
         </Text>

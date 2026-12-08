@@ -7,8 +7,8 @@ import type { On } from '../kit/on'
 import { FEATURES } from '../kit/features'
 import type { Feature } from '../kit/features'
 import { flip, isHidden, isManual, isOn } from '../kit/config'
-import { ACCENT, GLASS_BG, GLASS_EDGE, PANE_BG } from '../kit/brand'
-import { HUB_PANE, card, ink, makeCtx, muted, noteViewport, openHub } from '../kit/ui'
+import { ACCENT_TEXT, GLASS_BG, GLASS_EDGE } from '../kit/brand'
+import { HUB_PANE, card, ink, makeCtx, mark, muted, noteViewport, openHub } from '../kit/ui'
 import type { HubTab, TabCtx } from '../kit/ui'
 import { renderTasksTab } from './tasks'
 import { renderHelpersTab } from './helpers'
@@ -37,7 +37,8 @@ export const offLine = (title: string) => `${title} is off. Turn it on in the Mo
 function tabStrip($: EngineInterface, ctx: TabCtx, current: HubTab) {
   const { Box, Button, Text } = ctx.els
   return (
-    <Box flexDirection="row" alignItems="center" gap={1}>
+    <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
+     <Box flexDirection="row" alignItems="center" gap={1}>
       {TABS.map(t => {
         const press = () => update($, hubTab, () => t.id)
         if (t.id !== current) {
@@ -45,7 +46,7 @@ function tabStrip($: EngineInterface, ctx: TabCtx, current: HubTab) {
         }
         const label = (
           <Button key={`tab:${t.id}`} plain onPress={press}>
-            <Text size="footnote" weight="medium" color={ACCENT}>
+            <Text size="footnote" weight="medium" color={ACCENT_TEXT}>
               {t.label}
             </Text>
           </Button>
@@ -59,6 +60,8 @@ function tabStrip($: EngineInterface, ctx: TabCtx, current: HubTab) {
           label
         )
       })}
+     </Box>
+     {mark(ctx.els)}
     </Box>
   )
 }
@@ -157,7 +160,7 @@ export function registerHub(on: On) {
     const tab = await read($, hubTab)
     const body = tab === 'helpers' ? await renderHelpersTab($, ctx) : tab === 'mods' ? renderModsTab($, ctx) : await renderTasksTab($, ctx)
     if (ctx.isWidget) return body
-    const paint = ctx.isDesk ? { backgroundColor: PANE_BG, minHeight: '100%', paddingX: 1, paddingY: 1 } : {}
+    const paint = ctx.isDesk ? { minHeight: '100%', paddingX: 1, paddingY: 1 } : {}
     return (
       <Box flexDirection="column" gap={1} {...paint}>
         {tabStrip($, ctx, tab)}

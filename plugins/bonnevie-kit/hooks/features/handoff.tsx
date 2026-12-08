@@ -9,7 +9,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderElement } from 'claude-code'
 import type { On } from '../kit/on'
 import { claudeDir, isHidden, isManual, isOn } from '../kit/config'
-import { ACCENT, INK, MUTED, hairlineSvg, hairlineText, markSvg } from '../kit/brand'
+import { ACCENT_TEXT, INK, MUTED, hairlineSvg, hairlineText, markSvg } from '../kit/brand'
 
 const ID = 'handoff' as const
 const OFF_LINE = 'Handoff is off. Turn it on in the Mods tab.'
@@ -349,11 +349,11 @@ export function bandLine(
   if (parts.detail)
     kids.push(
       desktop ? (
-        <Text size="footnote" color={parts.detailAccent ? ACCENT : MUTED} tabular>
+        <Text size="footnote" color={parts.detailAccent ? ACCENT_TEXT : MUTED} tabular>
           {parts.detail}
         </Text>
       ) : parts.detailAccent ? (
-        <Text color={ACCENT}>{parts.detail}</Text>
+        <Text color={ACCENT_TEXT}>{parts.detail}</Text>
       ) : (
         <Text dimColor>{parts.detail}</Text>
       ),
@@ -364,7 +364,7 @@ export function bandLine(
       const [on, rest] = hairlineText(Math.max(4, Math.round(px / 6)), parts.frac)
       kids.push(
         <Text>
-          <Text color={ACCENT}>{on}</Text>
+          <Text color={ACCENT_TEXT}>{on}</Text>
           <Text dimColor>{rest}</Text>
         </Text>,
       )

@@ -35,11 +35,11 @@ plugins/bonnevie-kit/
 ## The look (BonnevieLabs™ design preferences)
 
 - **Glass experiment for the hub** (Miggy 2026-12-08: *"lets experiment w/ the liquid glass soft corners design"*):
-  - The pane root is painted `PANE_BG` `#1F1E1D` (desktop) so the host's navy never shows. Use `minHeight="100%"` if the engine honours it.
+  - The pane paints no background of its own (since 2026-12-08, decision 0002): it takes the host's, so it follows the system's light or dark. Cards are neutral grey at low alpha, which reads on both.
   - Each section is a card: `backgroundColor={GLASS_BG}`, `borderStyle="round"`, `borderColor={GLASS_EDGE}`, `paddingX={1}`, with space between cards.
-  - The tab strip is the three tab names as quiet buttons. The current tab is a glass pill in `ACCENT` text; the others are `MUTED`.
+  - The tab strip is the three tab names as quiet buttons. The current tab is a glass pill in `ACCENT_TEXT` (the host's text colour); the others are `MUTED`. The b. mark sits once, at the right end of the strip, and is not repeated inside the cards.
   - Real blur isn't available to mods, so this is glass-look.
-- **Bands above the prompt stay native:** one quiet line, the b. mark (`markSvg(14)`, desktop only), the label in `INK` at medium weight, details in `MUTED`, a 2 px silver hairline for progress, and quiet text buttons.
+- **Bands above the prompt stay native:** one quiet line, the b. mark (`markSvg(14)`, desktop only: the grey mark on dark, the blue mark on light), the label in `INK` at medium weight, details in `MUTED`, a 2 px silver hairline for progress, and quiet text buttons.
 - **Everywhere:** no emoji, no status dots, no coloured hues. Silver `ACCENT` goes only on the active part. Copy is short and plain; an empty state is one grey line.
 - **Text size:** `size="footnote"` for text, `size="caption"` for small labels.
 - **Surfaces:**

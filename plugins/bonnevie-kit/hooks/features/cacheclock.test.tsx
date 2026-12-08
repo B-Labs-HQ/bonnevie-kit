@@ -81,7 +81,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     v = await band($, surface)
     const late = await v.find({ type: 'Text', text: /· 0:30/ })
     expect(late, 'the last minute').toBeDefined()
-    expect(JSON.stringify(late), 'silver in the last minute').toContain('#CFCAC2')
+    expect(JSON.stringify(late), 'accent text in the last minute').toContain('"color":"text"')
 
     await clock.advance(3 * 60_000)
     v = await band($, surface)

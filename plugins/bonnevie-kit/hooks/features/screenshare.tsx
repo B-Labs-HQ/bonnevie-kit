@@ -7,7 +7,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput } from 'claude-code'
 import type { On } from '../kit/on'
-import { ACCENT, MUTED, markSvg } from '../kit/brand'
+import { ACCENT_TEXT, MUTED, markSvg } from '../kit/brand'
 import { isOn } from '../kit/config'
 import { FEATURES } from '../kit/features'
 
@@ -169,7 +169,7 @@ function band($: EngineInterface, e: RenderInput<'AbovePrompt'>, below: unknown)
       <Box key="screenshare-band" flexDirection="row" alignItems="center" gap={1}>
         <Svg source={markSvg(14)} alt="b." width={14} height={14} />
         <Text size="footnote" color={MUTED}>Screen share</Text>
-        <Text size="footnote" color={ACCENT}>on</Text>
+        <Text size="footnote" color={ACCENT_TEXT}>on</Text>
         <Button key="screenshare-off" plain label="Turn off" onPress={turnOff} />
       </Box>
     )
@@ -178,7 +178,7 @@ function band($: EngineInterface, e: RenderInput<'AbovePrompt'>, below: unknown)
     row = (
       <Box key="screenshare-band" flexDirection="row" gap={1}>
         <Text dimColor>Screen share</Text>
-        <Text color={ACCENT}>on</Text>
+        <Text color={ACCENT_TEXT}>on</Text>
         <Button key="screenshare-off" plain label="Turn off" onPress={turnOff} />
       </Box>
     )

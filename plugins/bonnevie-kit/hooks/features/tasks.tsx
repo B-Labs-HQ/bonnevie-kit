@@ -152,7 +152,6 @@ export async function renderTasksTab($: EngineInterface, ctx: TabCtx) {
   const header = (
     <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
       <Box flexDirection="row" alignItems="center" gap={1} flexShrink={1}>
-        {mark(ctx.els)}
         <Text size="footnote" weight="medium" wrap="truncate-end" {...ink(ctx.isDesk)}>
           {plan.title?.trim() || 'Tasks'}
         </Text>

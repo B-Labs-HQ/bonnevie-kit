@@ -3,7 +3,7 @@
 // may import from here. Rules: docs/DESIGN.md ("The look").
 import { atom, update } from 'claude-code'
 import type { ElementTable, EngineInterface, RenderInput, RenderSurface } from 'claude-code'
-import { ACCENT, GLASS_BG, GLASS_EDGE, INK, MUTED, TRACK, hairlineSvg, hairlineText, markSvg } from './brand'
+import { ACCENT_TEXT, GLASS_BG, GLASS_EDGE, INK, MUTED, TRACK, ACCENT_LIGHT, ACCENT, hairlineSvg, hairlineText, markSvg } from './brand'
 
 /** The hub's one pane. */
 export const HUB_PANE = 'bonnevie'
@@ -49,7 +49,7 @@ export const ink = (isDesk: boolean) => (isDesk ? { color: INK } : {})
 /** Muted text: theme grey on desktop, dim on the terminal. */
 export const muted = (isDesk: boolean) => (isDesk ? { color: MUTED } : { dimColor: true })
 /** The active part: warm silver. */
-export const accent = () => ({ color: ACCENT })
+export const accent = () => ({ color: ACCENT_TEXT })
 
 // ---- the b. mark and the hairline -------------------------------------------------
 
@@ -70,7 +70,7 @@ export function hairline(els: ElementTable, frac: number, desk: { px: number }, 
   const [on, off] = hairlineText(term.cells, frac)
   return (
     <Box flexDirection="row">
-      <Text color={ACCENT}>{on}</Text>
+      <Text color={ACCENT_TEXT}>{on}</Text>
       <Text dimColor>{off}</Text>
     </Box>
   )
@@ -115,7 +115,7 @@ export function emptyLine(ctx: Pick<TabCtx, 'els' | 'isDesk'>, text: string) {
 /** Small monochrome line icons (desktop). */
 export const ICON = {
   done: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 6.3l2.2 2.2 4.6-4.9" fill="none" stroke="#9C9A94" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  active: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.9"/></filter></defs><circle cx="6" cy="6" r="3.9" fill="none" stroke="${ACCENT}" stroke-opacity=".6" stroke-width="1.6" filter="url(#g)"/><circle cx="6" cy="6" r="3.9" fill="none" stroke="${ACCENT}" stroke-width="1.3"/></svg>`,
+  active: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.9"/></filter></defs><style>.as{stroke:${ACCENT_LIGHT}}@media (prefers-color-scheme:dark){.as{stroke:${ACCENT}}}</style><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-opacity=".6" stroke-width="1.6" filter="url(#g)"/><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-width="1.3"/></svg>`,
   pending: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.9" fill="none" stroke="${TRACK}" stroke-width="1.3"/></svg>`,
   /** An empty 12x12 slot (the helpers' mascot place). */
   blank: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"></svg>`,

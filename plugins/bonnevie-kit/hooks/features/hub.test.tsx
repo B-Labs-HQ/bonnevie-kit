@@ -105,13 +105,13 @@ for (const surface of ['desktop', 'terminal'] as const) {
   })
 }
 
-test('desktop: the pane is painted the warm dark; the terminal is not', async ($, on) => {
+test('desktop and terminal: the pane paints no background of its own, so it follows light and dark', async ($, on) => {
   const w: World = { opened: [], surface: 'desktop' }
   engine(on, w)
   mock.clock(on)
   await $.session.start(START('desktop'))
   const desk = await mountPane($, 'desktop')
-  expect(((await desk.drawn()) as { props: Record<string, unknown> }).props.backgroundColor).toBe('#1F1E1D')
+  expect(((await desk.drawn()) as { props: Record<string, unknown> }).props.backgroundColor).toBeUndefined()
   await desk.unmount()
   const term = await mountPane($, 'terminal')
   expect(((await term.drawn()) as { props: Record<string, unknown> }).props.backgroundColor).toBeUndefined()

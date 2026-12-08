@@ -1,0 +1,322 @@
+// Feature: tasks. Claude's to-do list: the `plan` tool, a mirror of TodoWrite, quiet
+// nudges, a one-line band above the prompt and the hub's Tasks tab. Spec: docs/DESIGN.md.
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
+import type { On } from '../kit/on'
+import { POLL_MS, claudeDir, isHidden, isManual, isOn } from '../kit/config'
+import { INK } from '../kit/brand'
+import { accent, card, emptyLine, hairline, icon, ink, mark, mayAutoOpen, muted, noteViewport, openHub, spanPx } from '../kit/ui'
+import type { TabCtx } from '../kit/ui'
+
+export type StepStatus = 'pending' | 'in_progress' | 'completed'
+export type Step = { text: string; status: StepStatus }
+export type Plan = { title?: string; steps: Step[]; source: 'plan' | 'todo'; updatedAt: number }
+
+const ID = 'tasks' as const
+export const PLAN_TOOL = 'plan'
+export const PLAN_TOOL_FULL = 'mcp__bonnevie-kit__plan'
+export const OFF_LINE = 'Tasks is off. Turn it on in the Mods tab.'
+export const NUDGE_NO_PLAN = 'Tasks: no plan yet. Call plan with every step, so the user sees your progress.'
+export const NUDGE_STALE = 'Tasks: the plan has not changed in a while. If a step finished, call plan with the full list now.'
+
+export const tasksPlan = atom({ plugin: 'bonnevie-kit', key: 'tasksPlan' } as const, null as Plan | null, { shape: 'plan-1' })
+export const tasksSummoned = atom({ plugin: 'bonnevie-kit', key: 'tasksSummoned' } as const, false)
+const tasksAutoOpened = atom({ plugin: 'bonnevie-kit', key: 'tasksAutoOpened' } as const, false)
+
+const STATUSES: readonly StepStatus[] = ['pending', 'in_progress', 'completed']
+
+const DESCRIPTION = [
+  "Your to-do list, shown to the user as a progress line above the prompt and in the Tasks tab.",
+  'Call it first for any task of 2 or more steps, with every step in order and the first one in_progress.',
+  'Send the whole list again each time a step finishes (every step, each pending, in_progress or completed), keeping exactly one step in_progress while you work.',
+  'Mark the last step completed before you answer.',
+  '`title` is optional: a few words naming the job.',
+].join(' ')
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', description: 'A few words naming the job (optional).' },
+    steps: {
+      type: 'array',
+      description: 'Every step, in order. The whole list is sent each call.',
+      items: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'The step in a few plain words.' },
+          status: { type: 'string', enum: STATUSES },
+        },
+        required: ['text', 'status'],
+      },
+    },
+  },
+  required: ['steps'],
+} as const
+
+const SECTION = [
+  '# To-do list',
+  `Your to-do list is the \`${PLAN_TOOL}\` tool (${PLAN_TOOL_FULL}); the user watches it as a progress line.`,
+  `For any task of 2 or more steps, call ${PLAN_TOOL} first with every step and the first one in_progress, send the whole list again as each step finishes, and mark the last step completed before you answer.`,
+].join('\n')
+
+// ---- plan helpers -----------------------------------------------------------------
+
+export const doneCount = (p: Plan | null) => (p ? p.steps.filter(s => s.status === 'completed').length : 0)
+export const isUnfinished = (p: Plan | null) => !!p && p.steps.length > 0 && p.steps.some(s => s.status !== 'completed')
+const activeStep = (p: Plan | null) => p?.steps.find(s => s.status === 'in_progress')
+/** The band's label: the title, else the step in progress, else the first open one. */
+export const planLabel = (p: Plan) => p.title?.trim() || activeStep(p)?.text || p.steps.find(s => s.status !== 'completed')?.text || 'Tasks'
+
+/** Checks the tool's input; returns the steps or why not. */
+export function parseSteps(input: unknown): { steps: Step[]; title?: string } | { error: string } {
+  const i = (input ?? {}) as { steps?: unknown; title?: unknown }
+  if (!Array.isArray(i.steps)) return { error: 'plan needs `steps`: an array of { text, status }.' }
+  const steps: Step[] = []
+  for (const [n, s] of i.steps.entries()) {
+    const one = (s ?? {}) as { text?: unknown; status?: unknown; content?: unknown }
+    const text = typeof one.text === 'string' ? one.text.trim() : typeof one.content === 'string' ? one.content.trim() : ''
+    if (!text) return { error: `Step ${n + 1} has no text.` }
+    if (!STATUSES.includes(one.status as StepStatus)) return { error: `Step ${n + 1} needs status pending, in_progress or completed.` }
+    steps.push({ text, status: one.status as StepStatus })
+  }
+  const title = typeof i.title === 'string' && i.title.trim() ? i.title.trim().slice(0, 80) : undefined
+  return { steps, title }
+}
+
+async function planPath($: EngineInterface) {
+  const sid = await $.session.id()
+  return `${await claudeDir($)}/mods-state/plan-${sid.replace(/[^A-Za-z0-9_-]/g, '_')}.json`
+}
+
+/** Saves the plan to state and to disk, and opens the hub the first time (auto, shown). */
+async function savePlan($: EngineInterface, plan: Plan) {
+  await update($, tasksPlan, () => plan)
+  try {
+    await $.fs.write(await planPath($), `${JSON.stringify(plan, null, 2)}\n`)
+  } catch {
+    // The chat still has it in state; only a reload would lose it.
+  }
+  if (plan.steps.length > 0 && !isManual(ID) && !isHidden(ID) && !(await read($, tasksAutoOpened)) && (await mayAutoOpen($))) {
+    await update($, tasksAutoOpened, () => true)
+    await openHub($, 'tasks').catch(() => undefined)
+  }
+}
+
+async function loadPlan($: EngineInterface) {
+  try {
+    const p = await planPath($)
+    if (!(await $.fs.exists(p))) return
+    const j = JSON.parse(String(await $.fs.read(p))) as Plan
+    const parsed = parseSteps(j)
+    if ('error' in parsed) return
+    await update($, tasksPlan, () => ({ title: parsed.title, steps: parsed.steps, source: (j.source === 'todo' ? 'todo' : 'plan') as Plan['source'], updatedAt: Number(j.updatedAt) || 0 }))
+  } catch {
+    // No saved plan, or one we can't read: start empty.
+  }
+}
+
+// ---- the Tasks tab ----------------------------------------------------------------
+
+function stepRow(ctx: TabCtx, s: Step, n: number) {
+  const { Box, Text } = ctx.els
+  const which = s.status === 'completed' ? 'done' : s.status === 'in_progress' ? 'active' : 'pending'
+  const style =
+    s.status === 'completed'
+      ? { ...muted(ctx.isDesk), strikethrough: true }
+      : s.status === 'in_progress'
+        ? { ...accent(), weight: 'medium' as const }
+        : ink(ctx.isDesk)
+  const glyph = s.status === 'completed' ? '✓' : s.status === 'in_progress' ? '◎' : '○'
+  return (
+    <Box key={`step-${n}`} flexDirection="row" alignItems="center" gap={1}>
+      {ctx.isDesk ? (
+        icon(ctx.els, which, s.status.replace('_', ' '))
+      ) : (
+        <Text {...(s.status === 'in_progress' ? accent() : { dimColor: true })}>{glyph}</Text>
+      )}
+      <Text size="footnote" wrap="wrap" {...style}>
+        {s.text}
+      </Text>
+    </Box>
+  )
+}
+
+/** The hub's Tasks tab: one glass card with the plan. */
+export async function renderTasksTab($: EngineInterface, ctx: TabCtx) {
+  const { Box, Text } = ctx.els
+  if (!isOn(ID)) return card(ctx, emptyLine(ctx, OFF_LINE), 'tasks-card')
+  const plan = await read($, tasksPlan)
+  if (!plan || plan.steps.length === 0) return card(ctx, emptyLine(ctx, 'No to-do list yet.'), 'tasks-card')
+  const done = doneCount(plan)
+  const total = plan.steps.length
+  const header = (
+    <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
+      <Box flexDirection="row" alignItems="center" gap={1} flexShrink={1}>
+        {mark(ctx.els)}
+        <Text size="footnote" weight="medium" wrap="truncate-end" {...ink(ctx.isDesk)}>
+          {plan.title?.trim() || 'Tasks'}
+        </Text>
+      </Box>
+      <Text size="footnote" tabular {...muted(ctx.isDesk)}>
+        {done} of {total}
+      </Text>
+    </Box>
+  )
+  const line = hairline(ctx.els, done / total, { px: spanPx(ctx.columns) }, { cells: Math.max(8, ctx.columns - 4) })
+  if (ctx.isWidget) return card(ctx, [header, line], 'tasks-card')
+  return card(
+    ctx,
+    [
+      header,
+      line,
+      <Box flexDirection="column" gap={0} marginTop={ctx.isDesk ? 1 : 0}>
+        {plan.steps.map((s, n) => stepRow(ctx, s, n))}
+      </Box>,
+    ],
+    'tasks-card',
+  )
+}
+
+// ---- register ---------------------------------------------------------------------
+
+export function registerTasks(on: On) {
+  // Per-turn counters for the nudges (main loop only). Lost on a reload, which only
+  // costs a nudge.
+  let calls = 0
+  let sinceChange = 0
+  let touchedThisTurn = false
+  let nudgedNoPlan = false
+  let nudgedStale = false
+  let wasOn = true
+
+  on('session.start', { cwd: /.*/ }, async ($, e, next) => {
+    const r = await next(e)
+    try {
+      await $.tool.register({ name: PLAN_TOOL, description: DESCRIPTION, inputSchema: SCHEMA as unknown as Record<string, unknown>, isDeferred: false })
+    } catch {
+      // The tool is missing this session; the band still mirrors TodoWrite.
+    }
+    await loadPlan($)
+    wasOn = isOn(ID)
+    try {
+      // When the Mods tab flips Tasks, the tool list follows at the next turn.
+      $.clock.every(POLL_MS, () => {
+        const now = isOn(ID)
+        if (now !== wasOn) {
+          wasOn = now
+          $.ui.invalidate('tool.list')
+        }
+      })
+    } catch {
+      // No clock: the tool list follows the next time the engine asks.
+    }
+    return r
+  })
+
+  // Off: the tool is not offered at all.
+  on('tool.list', async ($, e, next) => {
+    const listed = await next(e)
+    if (isOn(ID) || listed.value === undefined) return listed
+    return { value: listed.value.filter(t => t.name !== PLAN_TOOL_FULL) }
+  })
+
+  // The system prompt says the to-do list is this tool (only while on).
+  on('prompt.compose', { model: /.*/ }, async ($, e, next) => {
+    const r = await next(e)
+    if (!isOn(ID)) return r
+    return { ...r, sections: [...r.sections, { id: 'bonnevie-kit:tasks', text: SECTION, scope: 'session' as const }] }
+  })
+
+  on('turn.start', { turnId: /.*/ }, async ($, e, next) => {
+    if (e.agentId === undefined) {
+      calls = 0
+      touchedThisTurn = false
+      nudgedNoPlan = false
+      nudgedStale = false
+    }
+    return next(e)
+  })
+
+  // The plan tool itself.
+  on('tool.call', { tool: PLAN_TOOL_FULL }, async ($, e) => {
+    if (!isOn(ID)) return { deny: OFF_LINE }
+    const parsed = parseSteps(e)
+    if ('error' in parsed) return { deny: parsed.error }
+    const plan: Plan = { title: parsed.title, steps: parsed.steps, source: 'plan', updatedAt: await $.clock.now() }
+    await savePlan($, plan)
+    if (e.agentId === undefined) {
+      touchedThisTurn = true
+      sinceChange = 0
+    }
+    const done = doneCount(plan)
+    return { result: `Plan saved: ${done} of ${plan.steps.length} steps done.` }
+  }).catch(($, e, next) => (next.called ? next(e) : { deny: 'The plan tool failed; carry on without it.' }))
+
+  // Every other call: mirror TodoWrite, count, and nudge once per kind per turn.
+  on('tool.call', { tool: /^(?!mcp__bonnevie-kit__plan$)/ }, async ($, e, next) => {
+    if (e.tool === PLAN_TOOL_FULL || e.agentId !== undefined) return next(e)
+    const ran = await next(e)
+    if (!isOn(ID)) return ran
+    if (e.tool === 'TodoWrite') {
+      if (ran.deny === undefined && ran.isError !== true) {
+        const todos = (e as unknown as { todos?: { content: string; status: StepStatus }[] }).todos ?? []
+        const parsed = parseSteps({ steps: todos.map(t => ({ text: t.content, status: t.status })) })
+        if (!('error' in parsed)) {
+          await savePlan($, { steps: parsed.steps, source: 'todo', updatedAt: await $.clock.now() })
+          touchedThisTurn = true
+          sinceChange = 0
+        }
+      }
+      return ran
+    }
+    calls += 1
+    sinceChange += 1
+    if (isManual(ID) || ran.deny !== undefined) return ran
+    const plan = await read($, tasksPlan)
+    let nudge: string | undefined
+    if (!nudgedNoPlan && calls >= 3 && !touchedThisTurn && !isUnfinished(plan)) {
+      nudgedNoPlan = true
+      nudge = NUDGE_NO_PLAN
+    } else if (!nudgedStale && sinceChange >= 8 && activeStep(plan)) {
+      nudgedStale = true
+      nudge = NUDGE_STALE
+    }
+    if (!nudge) return ran
+    return { ...ran, context: [...(ran.context ?? []), nudge] } as typeof ran
+  })
+
+  // The band: one quiet line while a plan has open steps.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    noteViewport(e)
+    if (!isOn(ID) || isHidden(ID) || e.props.hasSurvey) return next(e)
+    if (isManual(ID) && !(await read($, tasksSummoned))) return next(e)
+    const plan = await read($, tasksPlan)
+    if (!plan || !isUnfinished(plan)) return next(e)
+    const els = $.ui.resolve(e)
+    const { Box, Text } = els
+    const desk = e.surface !== 'terminal'
+    const done = doneCount(plan)
+    const total = plan.steps.length
+    // One band row is shared by every feature: put this line above what comes back.
+    const below = await next(e)
+    const line = (
+      <Box key="tasks-band" flexDirection="row" alignItems="center" gap={1}>
+        {mark(els)}
+        <Text size="footnote" weight="medium" wrap="truncate-end" {...(desk ? { color: INK } : {})}>
+          {planLabel(plan)}
+        </Text>
+        <Text size="footnote" tabular {...muted(desk)}>
+          · {done} of {total}
+        </Text>
+        {hairline(els, done / total, { px: 48 }, { cells: 8 })}
+      </Box>
+    )
+    if (!below) return line
+    return (
+      <Box flexDirection="column">
+        {line}
+        {below as never}
+      </Box>
+    )
+  })
+}

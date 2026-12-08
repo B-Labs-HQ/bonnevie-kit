@@ -1,0 +1,108 @@
+// The config folder and the shared switch file. Every feature reads its switches
+// through here so a flip in the Mods tab reaches every open chat within POLL_MS.
+import type { EngineInterface } from 'claude-code'
+import { FEATURES, type FeatureId } from './features'
+
+export const POLL_MS = 3000
+
+let configDir = ''
+let home = ''
+let lastRaw: string | null = null
+let cached: Record<string, unknown> = {}
+
+const clean = (v: string | undefined | null) => (v ?? '').trim().replace(/\\/g, '/').replace(/\/+$/, '')
+
+/** The person's home folder ('' when unknown). */
+export async function homeDir($: EngineInterface) {
+  if (home) return home
+  home = clean(await $.env.get('HOME').catch(() => undefined)) || clean(await $.env.get('USERPROFILE').catch(() => undefined))
+  return home
+}
+
+/** CLAUDE_CONFIG_DIR, else <home>/.claude. */
+export async function claudeDir($: EngineInterface) {
+  if (configDir) return configDir
+  const h = await homeDir($)
+  const set = clean(await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined))
+  const dir = set ? (set === '~' ? h : set.startsWith('~/') ? `${h}${set.slice(1)}` : set) : `${h}/.claude`
+  if (h || set) configDir = dir
+  return dir
+}
+
+export async function switchesPath($: EngineInterface) {
+  return `${await claudeDir($)}/mods/switches.json`
+}
+
+function parse(raw: string): Record<string, unknown> {
+  try {
+    const j = JSON.parse(raw) as unknown
+    return j && typeof j === 'object' && !Array.isArray(j) ? (j as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Reads the switch file; returns true when it changed since the last read. */
+export async function refreshSwitches($: EngineInterface) {
+  let raw = ''
+  try {
+    const p = await switchesPath($)
+    raw = (await $.fs.exists(p)) ? String(await $.fs.read(p)) : ''
+  } catch {
+    raw = ''
+  }
+  if (raw === lastRaw) return false
+  lastRaw = raw
+  cached = parse(raw)
+  return true
+}
+
+export const switches = () => cached
+
+const feature = (id: FeatureId) => FEATURES.find(f => f.id === id)
+
+export const isOn = (id: FeatureId) => cached[id] !== false
+export const isManual = (id: FeatureId) => cached[`${id}:mode`] === 'manual'
+export function isHidden(id: FeatureId) {
+  const v = cached[`${id}:hidden`]
+  return v === undefined ? !!feature(id)?.hiddenByDefault : v === true
+}
+
+async function write($: EngineInterface, next: Record<string, unknown>) {
+  // $.fs.write creates missing folders itself.
+  const text = `${JSON.stringify(next, null, 2)}\n`
+  await $.fs.write(await switchesPath($), text)
+  lastRaw = text
+  cached = next
+}
+
+/** Flip one switch and save. kind: 'on' | 'hidden' | 'mode'. Returns the new value. */
+export async function flip($: EngineInterface, id: FeatureId, kind: 'on' | 'hidden' | 'mode') {
+  await refreshSwitches($)
+  const next = { ...cached }
+  if (kind === 'on') {
+    if (isOn(id)) next[id] = false
+    else delete next[id]
+  } else if (kind === 'hidden') {
+    next[`${id}:hidden`] = !isHidden(id)
+  } else {
+    if (isManual(id)) delete next[`${id}:mode`]
+    else next[`${id}:mode`] = 'manual'
+  }
+  await write($, next)
+  $.ui.invalidate('ui.render')
+  return kind === 'on' ? isOn(id) : kind === 'hidden' ? isHidden(id) : isManual(id)
+}
+
+/** Call once from session.start: reads the file now and polls it. */
+export async function startSwitchPolling($: EngineInterface) {
+  await refreshSwitches($)
+  $.clock.every(POLL_MS, () => {
+    void refreshSwitches($)
+      .then(changed => {
+        // Features read isOn/isManual/isHidden when they draw or act, so a redraw is enough.
+        if (changed) $.ui.invalidate('ui.render')
+      })
+      .catch(() => undefined)
+  })
+}

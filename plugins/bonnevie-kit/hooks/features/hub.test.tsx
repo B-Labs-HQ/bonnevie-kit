@@ -1,0 +1,129 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any
+type World = { json?: string; opened: string[]; surface: 'desktop' | 'terminal' }
+
+const HOME = '/Users/test'
+const SW = `${HOME}/.claude/mods/switches.json`
+
+function engine(on: Any, w: World) {
+  on('session.start', async (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }) as never)
+  on('command.register', async () => ({ value: undefined }) as never)
+  on('tool.register', async () => ({ value: { tool: 'x' } }) as never)
+  on('env.get', async (_: unknown, e: { name: string }) => ({ value: e.name === 'HOME' ? HOME : undefined }) as never)
+  on('fs.exists', async (_: unknown, e: { path: string }) => ({ value: e.path === SW && w.json !== undefined }) as never)
+  on('fs.read', async (_: unknown, e: { path: string }) => {
+    if (e.path === SW && w.json !== undefined) return { value: w.json } as never
+    throw new Error(`ENOENT ${e.path}`)
+  })
+  on('fs.write', async (_: unknown, e: { path: string; text: string }) => {
+    if (e.path === SW) w.json = e.text
+    return { value: undefined } as never
+  })
+  on('session.id', async () => ({ value: 'sid1' }) as never)
+  on('session.surfaces', async () => ({ value: [w.surface] }) as never)
+  on('ui.open', async (_: unknown, e: { id: string }) => {
+    w.opened.push(e.id)
+    return { value: { isPlaced: true } } as never
+  })
+  on('store.get', async () => ({ value: undefined }) as never)
+  on('store.set', async () => ({ value: undefined }) as never)
+  on('tool.call', async () => ({ result: 'ok' }) as never)
+  on('command.run', async () => ({ text: '' }) as never)
+}
+
+const PANE = (placement = 'dock') =>
+  ({ title: 'BonnevieLabs', isFocused: false, bodyColumns: 60, placement, scroll: { offset: 0, bodyRows: 60 }, view: {} }) as never
+const START = (surface: 'desktop' | 'terminal') => ({ cwd: '/w', surface, isInteractive: true }) as never
+const mountPane = ($: Any, surface: 'desktop' | 'terminal', placement = 'dock') =>
+  $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'Pane', requestId: 'bonnevie', props: PANE(placement) })
+const sw = (w: World) => (w.json ? (JSON.parse(w.json) as Record<string, unknown>) : {})
+
+for (const surface of ['desktop', 'terminal'] as const) {
+  test(`/kit opens the pane; the tab strip switches tabs (${surface})`, async ($, on) => {
+    const w: World = { opened: [], surface }
+    engine(on, w)
+    mock.clock(on)
+    await $.session.start(START(surface))
+    const r = (await $.command.run({ command: 'kit', args: '' } as never)) as { text?: string }
+    expect(r.text).toContain('BonnevieLabs')
+    expect(w.opened).toEqual(['bonnevie'])
+
+    const pane = await mountPane($, surface)
+    for (const key of ['tab:tasks', 'tab:helpers', 'tab:mods']) expect(await pane.find({ key }), key).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: 'No to-do list yet.' }), 'Tasks first').toBeDefined()
+    await pane.press({ key: 'tab:helpers' })
+    expect(await pane.find({ type: 'Text', text: 'No helpers yet.' })).toBeDefined()
+    await pane.press({ key: 'tab:mods' })
+    expect(await pane.find({ key: 'tasks:on' })).toBeDefined()
+  })
+
+  test(`Mods tab: buttons are labelled by state and flip the shared switch file (${surface})`, async ($, on) => {
+    const w: World = { opened: [], surface }
+    engine(on, w)
+    mock.clock(on)
+    await $.session.start(START(surface))
+    await $.command.run({ command: 'mods', args: '' } as never)
+    const pane = await mountPane($, surface)
+
+    expect((await pane.find({ key: 'tasks:on' }))?.props.label).toBe('On')
+    expect((await pane.find({ key: 'tasks:mode' }))?.props.label).toBe('Auto')
+    expect((await pane.find({ key: 'tasks:hidden' }))?.props.label).toBe('Shown')
+    expect((await pane.find({ key: 'cacheclock:hidden' }))?.props.label, 'hidden by default').toBe('Hidden')
+    expect(await pane.find({ key: 'screenshare:mode' }), 'no mode switch where it has none').toBeUndefined()
+    expect((await pane.find({ key: 'tasks:on' }))?.props.variant).toBe('secondary')
+
+    await pane.press({ key: 'tasks:on' })
+    expect(sw(w).tasks).toBe(false)
+    expect((await pane.find({ key: 'tasks:on' }))?.props.label).toBe('Off')
+    await pane.press({ key: 'tasks:on' })
+    expect(sw(w).tasks).toBeUndefined()
+
+    await pane.press({ key: 'helpers:mode' })
+    expect(sw(w)['helpers:mode']).toBe('manual')
+    expect((await pane.find({ key: 'helpers:mode' }))?.props.label).toBe('Manual')
+    await pane.press({ key: 'helpers:hidden' })
+    expect(sw(w)['helpers:hidden']).toBe(true)
+    expect((await pane.find({ key: 'helpers:hidden' }))?.props.label).toBe('Hidden')
+  })
+
+  test(`/tasks and /helpers open on their tab; off replies the off line (${surface})`, async ($, on) => {
+    const w: World = { json: JSON.stringify({ helpers: false }), opened: [], surface }
+    engine(on, w)
+    mock.clock(on)
+    await $.session.start(START(surface))
+    const off = (await $.command.run({ command: 'helpers', args: '' } as never)) as { text?: string }
+    expect(off.text).toBe('Helpers is off. Turn it on in the Mods tab.')
+    expect(w.opened).toEqual([])
+    await $.command.run({ command: 'tasks', args: '' } as never)
+    expect(w.opened).toEqual(['bonnevie'])
+    const pane = await mountPane($, surface)
+    expect(await pane.find({ type: 'Text', text: 'No to-do list yet.' })).toBeDefined()
+    await pane.press({ key: 'tab:helpers' })
+    expect(await pane.find({ type: 'Text', text: 'Helpers is off. Turn it on in the Mods tab.' })).toBeDefined()
+  })
+}
+
+test('desktop: the pane is painted the warm dark; the terminal is not', async ($, on) => {
+  const w: World = { opened: [], surface: 'desktop' }
+  engine(on, w)
+  mock.clock(on)
+  await $.session.start(START('desktop'))
+  const desk = await mountPane($, 'desktop')
+  expect(((await desk.drawn()) as { props: Record<string, unknown> }).props.backgroundColor).toBe('#1F1E1D')
+  await desk.unmount()
+  const term = await mountPane($, 'terminal')
+  expect(((await term.drawn()) as { props: Record<string, unknown> }).props.backgroundColor).toBeUndefined()
+})
+
+test('desktop widget: a glance with no tab strip', async ($, on) => {
+  const w: World = { opened: [], surface: 'desktop' }
+  engine(on, w)
+  mock.clock(on)
+  await $.session.start(START('desktop'))
+  await $.command.run({ command: 'mods', args: '' } as never)
+  const pane = await mountPane($, 'desktop', 'widget')
+  expect(await pane.find({ key: 'tab:tasks' })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: /of 9 on/ })).toBeDefined()
+})

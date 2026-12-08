@@ -1,0 +1,24 @@
+{
+  "name": "bonnevie-kit",
+  "version": "0.1.0",
+  "description": "BonnevieLabs™ Kit for Claude Code: tasks, subagent cards, a thinking lens, handoffs, briefs, rules, phone pings, a cache clock and screen-share masking, in one pane that blends into Claude.",
+  "author": { "name": "BonnevieLabs™" },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "pingBotToken": {
+      "type": "string",
+      "title": "Ping: Telegram bot token",
+      "description": "From @BotFather in Telegram (/newbot). Kept in secure storage. Or run /ping setup in any chat.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "pingChatId": {
+      "type": "string",
+      "title": "Ping: Telegram chat id",
+      "description": "Your chat with the bot. Leave empty: /ping setup finds it after you send the bot one message.",
+      "required": false,
+      "default": ""
+    }
+  }
+}

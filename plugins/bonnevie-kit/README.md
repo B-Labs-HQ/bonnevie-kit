@@ -1,0 +1,37 @@
+# BonnevieLabs™ Kit for Claude Code
+
+Everything that makes Claude Code nicer to work in, in one plugin and one pane that blends into Claude.
+
+| Feature | What it does for you | Command |
+|---|---|---|
+| Tasks | Claude's to-do list as a progress line above the prompt and a Tasks tab | `/tasks` |
+| Helpers | Live cards for subagents: what each is doing, its steps and its cost | `/helpers` |
+| Think | Picks one thinking lens (Socrates, Munger, Popper...) for real questions | `/think` |
+| Handoff | Near the context limit, writes a handoff and moves the work to a fresh chat | `/refresh` |
+| Brief | Turns a long, messy prompt into a clear brief before it is sent | `/shape` |
+| Rules | When you correct Claude, saves the fix as a rule it keeps | `/rules` |
+| Ping | Pings your phone on Telegram when a long job finishes | `/ping` |
+| Cache Clock | Counts down until the chat's cache goes cold | `/cacheclock` |
+| Screen Share | Covers emails, phone numbers, amounts and names while you record | `/screenshare` |
+
+`/kit` opens the BonnevieLabs pane: **Tasks · Helpers · Mods**. In Mods you turn each feature on or off, show or hide it, and set it to **Auto** (it acts by itself) or **Manual** (only when you run its command). Settings apply in every chat.
+
+## Install
+
+You need Claude Code 2.1.287 or newer (`claude --version`, update with `claude update`).
+
+```bash
+claude plugin marketplace add JMB-Labs/bonnevie-kit
+```
+
+```bash
+claude plugin install bonnevie-kit@bonnevielabs
+```
+
+Then start a new chat. Or drop `INSTALL.md` into any Claude Code chat and say "install this for me".
+
+## Credits
+
+Made by BonnevieLabs™. Several ideas (a task bar, a cache clock, handoffs, prompt shaping, rules from corrections, screen-share masking, a mods switchboard) were inspired by Ben AI's Claude Code mods. This kit is our own code, written from scratch.
+
+MIT licence. See `LICENSE`.

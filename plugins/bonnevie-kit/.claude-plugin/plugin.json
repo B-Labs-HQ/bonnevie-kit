@@ -1,6 +1,6 @@
 {
   "name": "bonnevie-kit",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "BonnevieLabs™ Kit for Claude Code: tasks, subagent cards, a thinking lens, handoffs, briefs, rules, phone pings, a cache clock and screen-share masking, in one pane that blends into Claude.",
   "author": { "name": "BonnevieLabs™" },
   "types": "./types/index.d.ts",

@@ -7,7 +7,7 @@ import { cleanBrief, COMMAND, isLoose, OFFER, parseGaps } from './brief'
 const HOME = '/home/t'
 const SWITCHES = `${HOME}/.claude/mods/switches.json`
 const USAGE = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
-const LONG = Array.from({ length: 140 }, (_, i) => `word${i}`).join(' ')
+const LONG = Array.from({ length: 340 }, (_, i) => `word${i}`).join(' ')
 const BRIEF = 'The job: build the page.\nWhy: launch.\nGuardrails: no new deps.\nDone means: tests pass.'
 const PRESENT = { isFullscreen: false, columns: 100 }
 
@@ -100,6 +100,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(w.asked).toEqual([OFFER])
       expect(w.models).toEqual([])
       expect(w.filled).toEqual([])
+    })
+
+    test('auto: after a No it does not ask again in the same chat', async ($, on) => {
+      const w = world(on, { answers: ['No', 'No'] })
+      await start($)
+      await send($, LONG)
+      await send($, LONG)
+      await w.clock.settle()
+      expect(w.asked).toEqual([OFFER])
+      expect(w.submitted).toEqual([LONG, LONG])
     })
 
     test('a failed brief puts the original prompt back in the box', async ($, on) => {

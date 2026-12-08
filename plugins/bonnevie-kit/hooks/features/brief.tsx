@@ -1,6 +1,6 @@
 // Feature: brief (Brief). See docs/DESIGN.md, "brief".
 //
-// Auto mode: a long, loose prompt (about 120+ words, no clear structure) gets one question
+// Auto mode: a long, loose prompt (about 300+ words, no clear structure) gets one question
 // in the engine's own dialog: "Shape this into a brief first?". On No (or a dismissed
 // dialog) the prompt goes in exactly as typed. On Yes the prompt is held back, a small
 // model call picks up to 3 questions about real gaps or clashes, and a four-part brief
@@ -24,9 +24,12 @@ export const OFFER = 'Shape this into a brief first?'
 export const LABELS = ['The job:', 'Why:', 'Guardrails:', 'Done means:'] as const
 const QUESTION_MODEL = 'haiku'
 const BRIEF_MODEL = 'sonnet'
-const MIN_WORDS = 120
+const MIN_WORDS = 300
 /** The slash command. `brief` is a built-in name the engine refuses to a plugin. */
 export const COMMAND = 'shape'
+
+/** A No ends the offers for this chat: it asks once, not every time. */
+let declined = false
 
 const ARMED = atom({ plugin: 'bonnevie-kit', key: 'briefArmed' } as const, false)
 
@@ -35,7 +38,7 @@ const ARMED = atom({ plugin: 'bonnevie-kit', key: 'briefArmed' } as const, false
 
 export const wordCount = (text: string) => (text.trim().match(/\S+/g) ?? []).length
 
-/** About 120+ words with no clear structure: few list items, headings or labelled lines. */
+/** About 300+ words with no clear structure: few list items, headings or labelled lines. */
 export function isLoose(text: string): boolean {
   if (wordCount(text) < MIN_WORDS) return false
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
@@ -190,13 +193,14 @@ export function registerBrief(on: On) {
       $.clock.after(0, () => void shape($, text))
       return { drop: HOLD }
     }
-    if (isManual(ID) || !isLoose(text)) return next(e)
+    if (isManual(ID) || declined || !isLoose(text)) return next(e)
     let answer = ''
     try {
       answer = await $.ui.ask(OFFER, { options: ['Yes', 'No'], header: 'Brief' })
     } catch {
       answer = ''
     }
+    if (answer === 'No') declined = true
     if (answer !== 'Yes') return next(e)
     $.clock.after(0, () => void shape($, text))
     return { drop: HOLD }

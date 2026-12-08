@@ -4,8 +4,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { On } from '../kit/on'
 import { isHidden, isManual, isOn } from '../kit/config'
-import { accent, card, emptyLine, fmtCost, fmtTime, fmtTokens, hairline, icon, ink, mark, mayAutoOpen, muted, openHub, spanPx } from '../kit/ui'
+import { accent, card, emptyLine, fmtCost, fmtTime, fmtTokens, hairline, ink, mark, mayAutoOpen, muted, openHub, spanPx } from '../kit/ui'
 import type { TabCtx } from '../kit/ui'
+import { MASCOT_ALT, mascotSvg } from '../kit/mascot'
 
 const ID = 'helpers' as const
 
@@ -130,9 +131,11 @@ async function addCard($: EngineInterface, hp: Helper) {
 
 // ---- the Helpers tab --------------------------------------------------------------
 
-/** A fixed 12x12 place at the left of a card's title row for a mascot sprite (later). */
-export function helpersMascotSlot(ctx: TabCtx) {
-  return ctx.isDesk ? icon(ctx.els, 'blank', '') : null
+/** The mascot at the left of a card's title row (desktop only; the terminal has no Svg). */
+export function helpersMascotSlot(ctx: TabCtx, status: HelperStatus = 'running') {
+  if (!ctx.isDesk || !('Svg' in ctx.els)) return null
+  const { Svg } = ctx.els
+  return <Svg key={`mascot-${status}`} source={mascotSvg(status)} alt={MASCOT_ALT[status]} width={16} height={16} />
 }
 
 function helperCard(ctx: TabCtx, hp: Helper, now: number) {
@@ -152,7 +155,7 @@ function helperCard(ctx: TabCtx, hp: Helper, now: number) {
     [
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={1}>
         <Box flexDirection="row" alignItems="center" gap={1} flexShrink={1}>
-          {helpersMascotSlot(ctx)}
+          {helpersMascotSlot(ctx, hp.status)}
           <Text size="footnote" weight="medium" wrap="truncate-end" {...(live ? accent() : quiet)}>
             {hp.description || hp.type}
           </Text>

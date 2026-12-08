@@ -57,6 +57,8 @@ const PANE = { title: 'BonnevieLabs', isFocused: false, bodyColumns: 56, placeme
 const START = (surface: 'desktop' | 'terminal') => ({ cwd: '/w', surface, isInteractive: true }) as never
 const SPAWN = (description: string, id = 'call1') =>
   ({ tool_use_id: id, prompt: 'go', description, subagentType: 'Explore', provider: { plugin: 'engine', tier: 'core' }, parentModel: 'claude-opus-5-5', background: false, fork: false }) as never
+/** The alt text of every Svg the pane draws, in order. */
+const alts = async (pane: Any) => (await pane.findAll({ type: 'Svg' })).map((n: Any) => n.props?.alt)
 const mountPane = ($: Any, surface: 'desktop' | 'terminal') =>
   $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'Pane', requestId: 'bonnevie', props: PANE })
 
@@ -86,6 +88,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await pane.find({ type: 'Text', text: '4 steps' })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: /Explore · Sonnet 4\.5/ })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: '0:05' }), 'elapsed ticks').toBeDefined()
+    expect(await alts(pane), 'the star works, on desktop only').toEqual(surface === 'desktop' ? ['b.', 'Working', expect.anything()] : [])
     await pane.unmount()
 
     // The foreground Agent call ends with the subagent's totals.
@@ -96,6 +99,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await pane.find({ type: 'Text', text: /Tokens 34k · Time 1:05/ })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: /Cost ~\$0\.12/ })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: 'Done · 4 steps' })).toBeDefined()
+    expect(await alts(pane), 'done: the star rests').toEqual(surface === 'desktop' ? ['b.', 'Done'] : [])
   })
 
   test(`a failed background subagent says "Failed · N steps"; one auto-open per turn (${surface})`, async ($, on) => {

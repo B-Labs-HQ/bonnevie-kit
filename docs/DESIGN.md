@@ -65,7 +65,7 @@ plugins/bonnevie-kit/
 
 ### helpers (Helpers)
 - **Watching subagents:** watch the subagent tool calls (the `Agent` tool and any task/agent events the engine exposes; grep the types for `agent`). Each subagent becomes a card: description, agent type, model, status (running, done, failed), elapsed time, tokens and cost when known, its last 3 steps (the tool calls it made, in plain words), and a count of all steps.
-- **Card look:** each card is glass. A live card has a silver title and a silver hairline that moves with its step count. Done and failed cards are muted; a failed card says "Failed · N steps". There are no coloured borders or sprites. Leave a small fixed slot at the left of each card's title row (12x12) for a mascot sprite Miggy will add later (`helpersMascotSlot`, draws nothing for now).
+- **Card look:** each card is glass. A live card has a silver title and a silver hairline that moves with its step count. Done and failed cards are muted; a failed card says "Failed · N steps". There are no coloured borders. Each card's title row starts with the mascot (`hooks/kit/mascot.ts`, 16 px, desktop only): a small silver star drawn from the star BonnevieLabs uses for its AI. While the helper works the star slowly turns and breathes with a soft glow (2.4 s, CSS, so it runs as an image; still under reduced motion). Done, it rests in grey. Failed, it tips over and fades. See decision 0003.
 - **Grouping:** cards are grouped as "Running · N" and "Finished · N" in muted caption headers. The header line reads "N subagents" and "Cost $0.42 · Tokens 34k · Time 1:05" in MUTED.
 - **Opening:** the pane opens on the Helpers tab when the first subagent of a turn starts (auto, shown). Manual mode: never by itself.
 

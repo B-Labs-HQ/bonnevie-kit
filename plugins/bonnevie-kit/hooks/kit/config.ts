@@ -125,3 +125,40 @@ export async function stepChoice($: EngineInterface, id: FeatureId, c: Choice) {
   $.ui.invalidate('ui.render')
   return nextValue
 }
+
+/** Sets one switch to a value (does nothing when it already has it). */
+export async function setSwitch($: EngineInterface, id: FeatureId, kind: 'on' | 'hidden' | 'mode', value: boolean) {
+  await refreshSwitches($)
+  const now = kind === 'on' ? isOn(id) : kind === 'hidden' ? isHidden(id) : isManual(id)
+  if (now !== value) await flip($, id, kind)
+}
+
+/** A whole-number setting, clamped to [min, max]; def when unset or not a number. */
+export function numberSetting(key: string, def: number, min: number, max: number) {
+  const v = cached[key]
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def
+}
+
+/** Saves a whole-number setting (clamped); the default is stored as no entry. Returns the saved value. */
+export async function setNumber($: EngineInterface, key: string, value: number, def: number, min: number, max: number) {
+  await refreshSwitches($)
+  const v = Math.max(min, Math.min(max, Math.round(value)))
+  if (numberSetting(key, def, min, max) === v) return v
+  const next = { ...cached }
+  if (v === def) delete next[key]
+  else next[key] = v
+  await write($, next)
+  $.ui.invalidate('ui.render')
+  return v
+}
+
+/** Sets a choice to one of its values and saves. */
+export async function setChoice($: EngineInterface, id: FeatureId, c: Choice, value: string) {
+  await refreshSwitches($)
+  if (!c.values.some(x => x.value === value) || choice(id, c) === value) return
+  const next = { ...cached }
+  if (value === c.values[0]?.value) delete next[`${id}:${c.key}`]
+  else next[`${id}:${c.key}`] = value
+  await write($, next)
+  $.ui.invalidate('ui.render')
+}

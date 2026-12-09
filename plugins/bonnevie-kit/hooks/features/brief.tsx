@@ -14,7 +14,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { On } from '../kit/on'
-import { isManual, isOn } from '../kit/config'
+import { isManual, isOn, numberSetting } from '../kit/config'
 import { FEATURES } from '../kit/features'
 
 const ID = 'brief' as const
@@ -24,7 +24,12 @@ export const OFFER = 'Shape this into a brief first?'
 export const LABELS = ['The job:', 'Why:', 'Guardrails:', 'Done means:'] as const
 const QUESTION_MODEL = 'haiku'
 const BRIEF_MODEL = 'sonnet'
-const MIN_WORDS = 120
+/** Where Shape starts: a prompt this many words or longer (and loose) gets the offer. Set in the Mods tab
+ *  with a 0 to 500 bar (Miggy 2026-12-09: "a smooth bar that I can scroll from 0-500", in words). */
+export const WORDS_KEY = 'brief:words'
+export const WORDS_DEFAULT = 120
+export const WORDS_MAX = 500
+export const briefWords = () => numberSetting(WORDS_KEY, WORDS_DEFAULT, 0, WORDS_MAX)
 /** The slash command. `brief` is a built-in name the engine refuses to a plugin. */
 export const COMMAND = 'shape'
 
@@ -35,12 +40,12 @@ const ARMED = atom({ plugin: 'bonnevie-kit', key: 'briefArmed' } as const, false
 
 export const wordCount = (text: string) => (text.trim().match(/\S+/g) ?? []).length
 
-/** About 120+ words with no clear structure: few list items, headings or labelled lines. */
+/** At least the set word count (default 120) with no clear structure: few list items, headings or labelled lines. */
 export function isLoose(raw: string): boolean {
   // Only what the person typed counts: tagged blocks (pasted or injected context) and
   // [Image: ...] lines are not a brain dump, and must not push a short ask over the line.
   const text = raw.replace(/<([a-z][\w:-]*)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/^\s*\[(Image|Pasted)[^\]]*\]\s*$/gim, ' ')
-  if (wordCount(text) < MIN_WORDS) return false
+  if (wordCount(text) < Math.max(1, briefWords())) return false
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
   const structured = lines.filter(l => /^([-*•]\s|\d+[.)]\s|#{1,6}\s|[A-Z][\w ]{1,30}:\s)/.test(l)).length
   if (structured >= 3) return false

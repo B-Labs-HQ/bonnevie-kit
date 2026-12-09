@@ -7,7 +7,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput } from 'claude-code'
 import type { On } from '../kit/on'
-import { ACCENT_TEXT, MUTED, markSvg } from '../kit/brand'
+import { ACCENT_TEXT, MUTED } from '../kit/brand'
 import { isOn } from '../kit/config'
 import { FEATURES } from '../kit/features'
 
@@ -159,36 +159,16 @@ async function runCommand($: EngineInterface, rawArgs: string): Promise<string> 
     : 'Screen share is off.'
 }
 
-/** Band above the prompt while masking is on. Composes with the kit's other band rows. */
-function band($: EngineInterface, e: RenderInput<'AbovePrompt'>, below: unknown) {
+/** The band segment while masking is on. */
+function band($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
   const turnOff = () => void update($, MASKING, () => false)
-  let row
-  if (e.surface === 'desktop') {
-    const { Box, Text, Button, Svg } = $.ui.resolve(e)
-    row = (
-      <Box key="screenshare-band" flexDirection="row" alignItems="center" gap={1}>
-        <Svg source={markSvg(14)} alt="b." width={14} height={14} />
-        <Text size="footnote" color={MUTED}>Screen share</Text>
-        <Text size="footnote" color={ACCENT_TEXT}>on</Text>
-        <Button key="screenshare-off" plain label="Turn off" onPress={turnOff} />
-      </Box>
-    )
-  } else {
-    const { Box, Text, Button } = $.ui.resolve(e)
-    row = (
-      <Box key="screenshare-band" flexDirection="row" gap={1}>
-        <Text dimColor>Screen share</Text>
-        <Text color={ACCENT_TEXT}>on</Text>
-        <Button key="screenshare-off" plain label="Turn off" onPress={turnOff} />
-      </Box>
-    )
-  }
-  if (!below) return row
-  const { Box } = $.ui.resolve(e)
+  const desk = e.surface !== 'terminal'
+  const { Box, Text, Button } = $.ui.resolve(e)
   return (
-    <Box flexDirection="column">
-      {row}
-      {below as never}
+    <Box key="screenshare-band" flexDirection="row" alignItems="center" gap={1}>
+      <Text size="footnote" {...(desk ? { color: MUTED } : { dimColor: true })}>Screen share</Text>
+      <Text size="footnote" color={ACCENT_TEXT}>on</Text>
+      <Button key="screenshare-off" plain label="Turn off" onPress={turnOff} />
     </Box>
   )
 }
@@ -226,10 +206,6 @@ export function registerScreenshare(on: On) {
     return { text: await runCommand($, args) }
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey || !isOn(ID) || !(await read($, MASKING))) return next(e)
-    return band($, e, await next(e))
-  })
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const names = await maskingNow($)
@@ -267,4 +243,10 @@ export function registerScreenshare(on: On) {
     const output = maskDeep(e.props.output, names)
     return output === e.props.output ? next(e) : next({ ...e, props: { ...e.props, output } })
   })
+}
+
+/** This feature's segment of the band above the prompt (kit/band.tsx draws the b. mark and the row). */
+export async function screenshareBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  if (e.props.hasSurvey || !isOn(ID) || !(await read($, MASKING))) return null
+  return band($, e)
 }

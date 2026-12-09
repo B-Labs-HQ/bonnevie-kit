@@ -21,11 +21,11 @@
 // cold once. It also stops when the person sends a message, when the clock is hidden or
 // off, when a ping fails twice, and when a ping finds the cache already cold.
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, ModelForkResult, RenderElement } from 'claude-code'
+import type { EngineInterface, RenderInput, ModelForkResult, ModelUsage, RenderElement } from 'claude-code'
 import type { On } from '../kit/on'
 import { choice, claudeDir, flip, isHidden, isOn } from '../kit/config'
 import { CACHE_KEEPWARM } from '../kit/features'
-import { bandLine, kTokens, stackBand, startHandoff } from './handoff'
+import { bandLine, kTokens, startHandoff } from './handoff'
 
 const ID = 'cacheclock' as const
 const OFF_LINE = 'Cache Clock is off. Turn it on in the Mods tab.'
@@ -43,6 +43,50 @@ const WRITE_1H_X = 2
 const MAX_FAILS = 2
 const RETRY_MS = 20_000
 const TAIL_BYTES = 1_500_000
+/** Output costs 5x input on every Claude model; weighs a ping's few output tokens. */
+const OUT_X = 5
+
+const writeX = (ttlMs: number) => (ttlMs >= HOUR_MS ? WRITE_1H_X : WRITE_5M_X)
+
+/** "5 min", "60 min" */
+const minutes = (ms: number) => `${Math.round(ms / 60_000)} min`
+
+// ---------------------------------------------------------------- what it costs
+//
+// Shown as a share of what going cold would add, never as money: both sides are token counts
+// at fixed price ratios (cache read 0.1x the input price, write 1.25x or 2x, output 5x), so
+// the share holds on every model and plan. Going cold, the next message writes the whole
+// context instead of reading it: (write - read) x context. A ping costs what it was billed for:
+// its read of the context plus its few input and output tokens. Miggy, 2026-12-09: "better to
+// use percentages rather than dollar figures because atleast tis can be accurate".
+/** The last ping's billed size in plain-input tokens (0 before one has gone out). */
+let lastPingTokens = 0
+
+/** The weighted token count a call is billed for, in plain-input tokens. */
+export function billedTokens(u: ModelUsage, ttlMs: number) {
+  return u.input_tokens + READ_X * u.cache_read_input_tokens + writeX(ttlMs) * u.cache_creation_input_tokens + OUT_X * u.output_tokens
+}
+
+/** What going cold adds, in plain-input tokens, for a context of `tokens`. */
+export const coldTokens = (tokens: number, ttlMs: number) => tokens * (writeX(ttlMs) - READ_X)
+
+/** One ping as a share of going cold: the last real ping's, else the read alone plus a one-word reply. */
+export function pingShare(tokens: number, ttlMs: number, pingTokens = 0) {
+  if (!tokens) return 0
+  return (pingTokens || READ_X * tokens + 60 + OUT_X * 5) / coldTokens(tokens, ttlMs)
+}
+
+/** "95%", "<1%", "100%" */
+export function pct(share: number) {
+  if (share <= 0) return '0%'
+  const n = Math.round(share * 100)
+  return n < 1 ? '<1%' : `${Math.min(n, 999)}%`
+}
+
+/** Forget the last ping (tests). */
+export function resetPrice() {
+  lastPingTokens = 0
+}
 
 /**
  * How many keep-warm pings cost no more than letting the cache go cold once.
@@ -68,7 +112,7 @@ export function spanText(ttlMs: number) {
 
 /** The line shown before Auto starts, and said by /keepwarm auto. */
 export function autoWarning(ttlMs: number) {
-  return `past ${breakEvenPings(ttlMs)} pings (${spanText(ttlMs)}) it costs more than going cold once`
+  return `past ${breakEvenPings(ttlMs)} times (${spanText(ttlMs)}) it costs more than going cold once`
 }
 
 /**
@@ -106,6 +150,8 @@ type Warm = {
   sending: boolean
   /** Failed pings in a row. */
   fails: number
+  /** What the pings have cost so far, in plain-input tokens. */
+  spent?: number
 }
 
 const LAST = atom({ plugin: 'bonnevie-kit', key: 'cacheclockLast' } as const, null as { at: number; tokens: number } | null)
@@ -221,7 +267,7 @@ function toast($: EngineInterface, text: string) {
   }
 }
 
-type PingResult = { touched: boolean; rewrote: boolean; write: number; why: string }
+type PingResult = { touched: boolean; rewrote: boolean; write: number; why: string; spent: number }
 
 /** One ping: re-reads the chat from the cache, which starts the cache's lifetime again. */
 async function sendPing($: EngineInterface): Promise<PingResult> {
@@ -237,6 +283,8 @@ async function sendPing($: EngineInterface): Promise<PingResult> {
     pinging = false
   }
   const usage = r && 'usage' in r ? r.usage : undefined
+  const spent = usage ? billedTokens(usage, await read($, TTL)) : 0
+  if (spent > 0) lastPingTokens = spent
   const read_ = usage?.cache_read_input_tokens ?? 0
   const write = usage?.cache_creation_input_tokens ?? 0
   // An answer, or a reply with no words, still read the chat: the lifetime started again.
@@ -253,7 +301,7 @@ async function sendPing($: EngineInterface): Promise<PingResult> {
     if (last) await update($, LAST, () => ({ at: Math.max(last.at, start), tokens: last.tokens }))
     await tick($)
   }
-  return { touched, rewrote: touched && write > read_, write, why }
+  return { touched, rewrote: touched && write > read_, write, why, spent }
 }
 
 async function stopWarm($: EngineInterface, why = '') {
@@ -274,7 +322,7 @@ async function cannotPing($: EngineInterface) {
   return ''
 }
 
-/** "Keep warm": one ping now. Resolves to a line for the command; '' when it went quietly. */
+/** "Keep warm": one ping now. Resolves to the line that says what happened. */
 async function warmOnce($: EngineInterface): Promise<string> {
   const no = await cannotPing($)
   if (no) return no
@@ -283,8 +331,12 @@ async function warmOnce($: EngineInterface): Promise<string> {
   const r = await sendPing($)
   await update($, WARM, w => (w && !w.auto ? null : w ? { ...w, sending: false } : w))
   if (!r.touched) return `Keep warm did not go through: ${r.why}.`
-  if (r.rewrote) return `The cache had already gone cold: that ping re-wrote ${kTokens(r.write)}. It is warm again now.`
-  return ''
+  if (r.rewrote) return `The cache had already gone cold: that re-wrote ${kTokens(r.write)}. It is warm again now.`
+  const ttl = await read($, TTL)
+  const tokens = (await read($, LAST))?.tokens ?? 0
+  return tokens && r.spent
+    ? `Kept warm: saved ${pct(Math.max(0, 1 - r.spent / coldTokens(tokens, ttl)))} against going cold. Warm for another ${minutes(ttl)}.`
+    : `Kept warm for another ${minutes(ttl)}.`
 }
 
 async function startAuto($: EngineInterface): Promise<string> {
@@ -293,7 +345,7 @@ async function startAuto($: EngineInterface): Promise<string> {
   const ttl = await read($, TTL)
   retryAt = 0
   await update($, ASK, () => false)
-  await update($, WARM, () => ({ auto: true, pings: 0, limit: breakEvenPings(ttl), sending: false, fails: 0 }))
+  await update($, WARM, () => ({ auto: true, pings: 0, limit: breakEvenPings(ttl), sending: false, fails: 0, spent: 0 }))
   await tick($)
   return ''
 }
@@ -306,17 +358,17 @@ async function autoPing($: EngineInterface) {
   const now = await $.clock.now()
   if (!r.touched) {
     const fails = w.fails + 1
-    if (fails >= MAX_FAILS) return stopWarm($, `Auto keep warm stopped: ${r.why}.`)
+    if (fails >= MAX_FAILS) return stopWarm($, `Auto stopped: ${r.why}.`)
     retryAt = now + RETRY_MS
     await update($, WARM, () => ({ ...w, sending: false, fails }))
     return
   }
   const pings = w.pings + 1
   if (r.rewrote)
-    return stopWarm($, `Auto keep warm stopped: the cache had already gone cold, so that ping re-wrote ${kTokens(r.write)}.`)
+    return stopWarm($, `Auto stopped: the cache had already gone cold, so that re-wrote ${kTokens(r.write)}.`)
   if (pings >= w.limit)
-    return stopWarm($, `Auto keep warm stopped after ${pings} pings. One more would cost more than letting the cache go cold.`)
-  await update($, WARM, () => ({ ...w, pings, sending: false, fails: 0 }))
+    return stopWarm($, `Auto stopped after ${pings} times: one more would cost more than going cold.`)
+  await update($, WARM, () => ({ ...w, pings, sending: false, fails: 0, spent: (w.spent ?? 0) + r.spent }))
 }
 
 /** Once a second while Auto is on: keeps its limits, and pings when the cache is close to cold. */
@@ -324,7 +376,7 @@ async function warmTick($: EngineInterface) {
   const w = await read($, WARM)
   if (!w?.auto) return
   if (!isOn(ID)) return stopWarm($)
-  if (isHidden(ID)) return stopWarm($, 'Auto keep warm stopped: the clock is hidden.')
+  if (isHidden(ID)) return stopWarm($, 'Auto stopped: the clock is hidden.')
   if (pinging || working) return
   const last = await read($, LAST)
   if (!last) return stopWarm($)
@@ -332,7 +384,7 @@ async function warmTick($: EngineInterface) {
   if (now < retryAt) return
   const ttl = await read($, TTL)
   const left = last.at + ttl - now
-  if (left <= 0) return stopWarm($, 'Auto keep warm stopped: the cache went cold.')
+  if (left <= 0) return stopWarm($, 'Auto stopped: the cache went cold.')
   if (left > leadMs(ttl)) return
   void autoPing($).catch(() => {
     pinging = false
@@ -391,17 +443,23 @@ async function drawClock(
   const warm = await read($, WARM)
   const asking = await read($, ASK)
   if (left > 0) {
-    // Before Auto starts: what it costs, and where it stops.
+    const share = last.tokens > 0 ? pingShare(last.tokens, ttl, lastPingTokens) : 0
+    // Before Auto starts: when it pings, how often at most, what each costs.
     if (asking && !warm)
       return bandLine(els, e.surface, {
-        label: 'Cache',
-        detail: `· auto keep warm: ${autoWarning(ttl)}`,
+        label: 'Auto',
+        detail: `· keeps warm ${minutes(leadMs(ttl))} before cold · up to ${breakEvenPings(ttl)}x (${spanText(ttl)})`,
         buttons: [
           { key: 'cacheclock-auto-start', label: 'Start', onPress: () => startAuto($).then(line => line && toast($, line)) },
           { key: 'cacheclock-auto-cancel', label: 'Cancel', onPress: () => update($, ASK, () => false) },
         ],
       })
-    const state = warm?.sending ? ' · pinging' : warm?.auto ? ` · auto ${warm.pings} of ${warm.limit}` : ''
+    const parts = [mmss(left)]
+    if (warm?.sending) parts.push('warming')
+    else if (warm?.auto) {
+      parts.push(`next in ${mmss(Math.max(0, left - leadMs(ttl)))}`, `${warm.pings} of ${warm.limit}`)
+      if (last.tokens > 0) parts.push(`saves ${pct(Math.max(0, 1 - (warm.spent ?? 0) / coldTokens(last.tokens, ttl)))}`)
+    }
     const buttons = choice(ID, CACHE_KEEPWARM) === 'off' && !warm
       ? []
       : warm?.auto
@@ -409,12 +467,12 @@ async function drawClock(
       : warm
         ? []
         : [
-            { key: 'cacheclock-warm', label: 'Keep warm', onPress: () => warmOnce($).then(line => line && toast($, line)) },
+            { key: 'cacheclock-warm', label: 'Keep warm', note: share ? `saves ${pct(1 - share)}` : undefined, onPress: () => warmOnce($).then(line => line && toast($, line)) },
             { key: 'cacheclock-auto', label: 'Auto', onPress: () => update($, ASK, () => true) },
           ]
     return bandLine(els, e.surface, {
       label: 'Cache',
-      detail: `· ${mmss(left)}${state}`,
+      detail: `· ${parts.join(' · ')}`,
       detailAccent: left <= 60_000,
       frac: left / ttl,
       hairlinePx: 48,
@@ -492,7 +550,7 @@ export function registerCacheclock(on: On) {
     const kind = e.origin.kind as string
     if (!e.isMeta && !e.command && (kind === 'composer' || kind === 'bridge')) {
       const w = await read($, WARM).catch(() => null)
-      if (w?.auto) await stopWarm($, 'Auto keep warm stopped: you sent a message.').catch(() => undefined)
+      if (w?.auto) await stopWarm($, 'Auto stopped: you sent a message.').catch(() => undefined)
       else await update($, ASK, () => false).catch(() => undefined)
     }
     return next(e)
@@ -578,7 +636,7 @@ export function registerCacheclock(on: On) {
     if (arg === 'off' || arg === 'stop') {
       const was = (await read($, WARM))?.auto
       await stopWarm($)
-      return { text: was ? 'Auto keep warm is off.' : 'Auto keep warm was not on.' }
+      return { text: was ? 'Auto is off.' : 'Auto was not on.' }
     }
     if (arg && arg !== 'auto' && arg !== 'on') return { text: 'Use /keepwarm, /keepwarm auto or /keepwarm off.' }
     if (choice(ID, CACHE_KEEPWARM) === 'off') return { text: 'Keep warm is off in the Mods tab (Cache Clock, Keep warm).' }
@@ -590,18 +648,15 @@ export function registerCacheclock(on: On) {
       const ttl = await read($, TTL)
       const lead = leadMs(ttl) / 60_000
       return {
-        text: `Auto keep warm is on: one small ping about ${lead} min before the cache goes cold, at most ${breakEvenPings(ttl)} (${spanText(ttl)}). It stops there because ${autoWarning(ttl)}. It also stops when you send a message. /keepwarm off stops it.`,
+        text: `Auto is on: keeps warm ${lead} min before the cache goes cold, at most ${breakEvenPings(ttl)} (${spanText(ttl)}), because ${autoWarning(ttl)}. It stops when you send a message, or with /keepwarm off.`,
       }
     }
-    const line = await warmOnce($)
-    if (line) return { text: line }
-    return { text: `Cache kept warm: ${mmss(await read($, TTL))} on the clock again. One ping costs about a tenth of re-reading the chat.` }
+    return { text: await warmOnce($) }
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.plugin !== $.plugin.name) return next(e)
-    const els = $.ui.resolve(e) as Parameters<typeof bandLine>[0]
-    const mine = await drawClock($, e, els)
-    return stackBand(els, mine, next(e))
-  })
+}
+
+/** This feature's segment of the band above the prompt (kit/band.tsx draws the b. mark and the row). */
+export async function cacheclockBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  return drawClock($, e, $.ui.resolve(e) as Parameters<typeof bandLine>[0])
 }

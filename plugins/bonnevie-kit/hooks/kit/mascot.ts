@@ -2,7 +2,7 @@
 // its AI (the one that bursts out of the b. on the team cards). One per helper card.
 // Working, it turns and breathes with a soft glow; done, it rests in grey; failed, it
 // tips over and fades. Spec: docs/DESIGN.md ("helpers"), decision 0002.
-import { ACCENT, ACCENT_LIGHT } from './brand'
+import { ACCENT_DRAWN } from './brand'
 
 export type MascotState = 'running' | 'done' | 'failed'
 
@@ -29,7 +29,7 @@ export function mascotSvg(state: MascotState): string {
     return (
       open +
       '<defs><filter id="g" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="0.7"/></filter></defs>' +
-      `<style>.s{fill:${ACCENT_LIGHT}}@media (prefers-color-scheme:dark){.s{fill:${ACCENT}}}` +
+      `<style>.s{fill:${ACCENT_DRAWN}}` +
       `.b{transform-origin:${CX}px ${CY}px;animation:t ${BREATH_S}s ease-in-out infinite}` +
       '@keyframes t{0%,100%{transform:rotate(0deg) scale(.86)}50%{transform:rotate(18deg) scale(1)}}' +
       `.h{animation:o ${BREATH_S}s ease-in-out infinite}@keyframes o{0%,100%{opacity:.15}50%{opacity:.6}}` +

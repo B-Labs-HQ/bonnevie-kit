@@ -16,6 +16,7 @@ export type FeatureId =
   | 'cacheclock'
   | 'screenshare'
   | 'autoopen'
+  | 'updates'
 
 export type Feature = {
   id: FeatureId
@@ -44,10 +45,10 @@ export type Choice = {
 
 export const HANDOFF_AFTER: Choice = {
   key: 'after',
-  title: 'After a handoff',
+  title: 'Old chat',
   values: [
-    { value: 'keep', label: 'Keep this chat', note: 'New chat opens a separate chat. This one stays in your list.' },
-    { value: 'replace', label: 'Replace this chat', note: 'New chat clears this chat and continues in it. It leaves your list; claude --resume brings it back.' },
+    { value: 'keep', label: 'Keep chat', note: 'Opens a new chat. This one stays in your list.' },
+    { value: 'replace', label: 'Replace chat', note: 'Continues in this chat. The old one reopens with claude --resume.' },
   ],
 }
 
@@ -55,21 +56,31 @@ export const CACHE_KEEPWARM: Choice = {
   key: 'keepwarm',
   title: 'Keep warm',
   values: [
-    { value: 'buttons', label: 'Buttons', note: 'Keep warm and Auto show on the clock. Nothing runs until you press one.' },
-    { value: 'auto', label: 'Auto after every reply', note: 'Starts Auto by itself after each reply. It stops at the break-even count (11 pings on a 5 min cache, 19 on 1 hour); past that, keeping warm costs more than going cold once.' },
-    { value: 'off', label: 'Off', note: 'Just the clock. No pings.' },
+    { value: 'buttons', label: 'On press', note: 'Keep warm and Auto on the clock.' },
+    { value: 'auto', label: 'Always', note: 'Auto after every reply. Stops before it costs more than going cold.' },
+    { value: 'off', label: 'Off', note: 'Clock only.' },
+  ],
+}
+
+export const UPDATES_INSTALL: Choice = {
+  key: 'install',
+  title: 'New versions',
+  values: [
+    { value: 'ask', label: 'Ask me', note: 'Shows a new version above the prompt with Update and Later.' },
+    { value: 'auto', label: 'By itself', note: 'Downloads new versions when a chat starts. They load in your next chat.' },
   ],
 }
 
 export const FEATURES: readonly Feature[] = [
-  { id: 'tasks', title: 'Tasks', what: "Claude's to-do list as a progress line above the prompt and a Tasks tab.", command: '/todo', hasMode: true, hasHide: true },
-  { id: 'helpers', title: 'Helpers', what: 'Live cards for subagents: what each is doing, its steps and its cost.', command: '/helpers', hasMode: true, hasHide: true },
-  { id: 'think', title: 'Think', what: 'Picks one thinking lens (Socrates, Munger, Popper...) for real questions.', command: '/think', hasMode: true, hasHide: false },
-  { id: 'handoff', title: 'Handoff', what: 'Near the context limit, writes a handoff and moves the work to a fresh chat.', command: '/refresh', hasMode: true, hasHide: true, choices: [HANDOFF_AFTER] },
-  { id: 'brief', title: 'Brief', what: 'Turns a long, messy prompt into a clear brief before it is sent.', command: '/shape', hasMode: true, hasHide: false },
-  { id: 'rules', title: 'Rules', what: 'When you correct Claude, saves the fix as a rule it keeps.', command: '/rules', hasMode: true, hasHide: false },
-  { id: 'ping', title: 'Ping', what: 'Pings your phone on Telegram when a long job finishes.', command: '/ping', hasMode: true, hasHide: false },
-  { id: 'cacheclock', title: 'Cache Clock', what: "Counts down until this chat's cache goes cold and replies get slower and pricier. Keep warm holds it.", command: '/cacheclock', hasMode: false, hasHide: true, hiddenByDefault: true, choices: [CACHE_KEEPWARM] },
-  { id: 'screenshare', title: 'Screen Share', what: 'Covers emails, phone numbers, amounts and names while you record.', command: '/screenshare', hasMode: false, hasHide: false },
-  { id: 'autoopen', title: 'Open on start', what: 'Opens this pane beside the chat when a new chat starts, so you never need /kit.', command: '/kit', hasMode: false, hasHide: false },
+  { id: 'tasks', title: 'Tasks', what: "Claude's to-do list above the prompt.", command: '/todo', hasMode: true, hasHide: true },
+  { id: 'helpers', title: 'Helpers', what: 'Live cards for subagents and what they cost.', command: '/helpers', hasMode: true, hasHide: true },
+  { id: 'think', title: 'Think', what: 'A thinking lens (Socrates, Munger...) for real questions.', command: '/think', hasMode: true, hasHide: false },
+  { id: 'handoff', title: 'Handoff', what: 'Moves the work to a fresh chat near the context limit.', command: '/refresh', hasMode: true, hasHide: true, choices: [HANDOFF_AFTER] },
+  { id: 'brief', title: 'Brief', what: 'Turns a long, messy prompt into a clear brief.', command: '/shape', hasMode: true, hasHide: false },
+  { id: 'rules', title: 'Rules', what: 'Saves your corrections as rules Claude keeps.', command: '/rules', hasMode: true, hasHide: false },
+  { id: 'ping', title: 'Ping', what: 'Pings your phone when a long job finishes.', command: '/ping', hasMode: true, hasHide: false },
+  { id: 'cacheclock', title: 'Cache Clock', what: 'Time left before the cache goes cold, and keep warm.', command: '/cacheclock', hasMode: false, hasHide: true, choices: [CACHE_KEEPWARM] },
+  { id: 'screenshare', title: 'Screen Share', what: 'Covers emails, numbers and names while you record.', command: '/screenshare', hasMode: false, hasHide: false },
+  { id: 'updates', title: 'Updates', what: "Keeps the kit current and says what's new.", command: '/kitupdate', hasMode: false, hasHide: false, choices: [UPDATES_INSTALL] },
+  { id: 'autoopen', title: 'Open on start', what: 'Opens this pane when a new chat starts.', command: '/kit', hasMode: false, hasHide: false },
 ]

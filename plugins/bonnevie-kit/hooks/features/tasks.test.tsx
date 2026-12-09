@@ -65,8 +65,15 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(w.opened, 'the hub opened by itself where it docks').toEqual(surface === 'desktop' ? ['bonnevie'] : [])
 
     const band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
-    expect(await band.find({ type: 'Text', text: 'Ship the kit' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: 'Test' }), 'the row leads with the step in progress').toBeDefined()
+    expect(await band.find({ type: 'Text', text: 'Ship the kit' }), 'the title waits for Steps').toBeUndefined()
     expect(await band.find({ type: 'Text', text: /2 of 3/ })).toBeDefined()
+    await band.press({ key: 'tasks-steps' })
+    expect(await band.find({ type: 'Text', text: 'Ship the kit' }), 'Steps shows the title').toBeDefined()
+    expect(await band.find({ type: 'Text', text: 'Read spec' }), 'and every step').toBeDefined()
+    expect((await band.find({ key: 'tasks-steps' }))?.props.label).toBe('Hide')
+    await band.press({ key: 'tasks-steps' })
+    expect(await band.find({ type: 'Text', text: 'Read spec' }), 'Hide folds it again').toBeUndefined()
     expect(await band.find({ type: 'Text', text: 'REST' }), 'the shared band row keeps the others').toBeDefined()
 
     const pane = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'Pane', requestId: 'bonnevie', props: PANE })
@@ -148,11 +155,11 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.tool.call({ tool: PLAN, title: 'Job', steps: steps(['A', 'in_progress'], ['B', 'pending']) } as never)
     expect(w.opened).toEqual([])
     let band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
-    expect(await band.find({ type: 'Text', text: 'Job' })).toBeUndefined()
+    expect(await band.find({ type: 'Text', text: 'A' })).toBeUndefined()
     await $.command.run({ command: 'todo', args: '' } as never)
     expect(w.opened).toEqual(['bonnevie'])
     band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
-    expect(await band.find({ type: 'Text', text: 'Job' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: 'A' })).toBeDefined()
   })
 
   test(`hidden: no band and no auto-open, the tab still shows the plan (${surface})`, async ($, on) => {
@@ -163,7 +170,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.tool.call({ tool: PLAN, title: 'Job', steps: steps(['A', 'in_progress']) } as never)
     expect(w.opened).toEqual([])
     const band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
-    expect(await band.find({ type: 'Text', text: 'Job' })).toBeUndefined()
+    expect(await band.find({ type: 'Text', text: 'A' })).toBeUndefined()
     const pane = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'Pane', requestId: 'bonnevie', props: PANE })
     expect(await pane.find({ type: 'Text', text: 'A' })).toBeDefined()
   })
@@ -175,7 +182,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     mock.clock(on)
     await $.session.start(START(surface))
     const band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
-    expect(await band.find({ type: 'Text', text: 'Back again' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: 'B' }), 'the step in progress comes back').toBeDefined()
   })
 }
 

@@ -1,7 +1,7 @@
 // Feature: tasks. Claude's to-do list: the `plan` tool, a mirror of TodoWrite, quiet
 // nudges, a one-line band above the prompt and the hub's Tasks tab. Spec: docs/DESIGN.md.
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, RenderInput } from 'claude-code'
 import type { On } from '../kit/on'
 import { POLL_MS, claudeDir, isHidden, isManual, isOn } from '../kit/config'
 import { INK } from '../kit/brand'
@@ -21,6 +21,8 @@ export const NUDGE_STALE = 'Tasks: the plan has not changed in a while. If a ste
 
 export const tasksPlan = atom({ plugin: 'bonnevie-kit', key: 'tasksPlan' } as const, null as Plan | null, { shape: 'plan-1' })
 export const tasksSummoned = atom({ plugin: 'bonnevie-kit', key: 'tasksSummoned' } as const, false)
+/** The band's step list is open (the Steps button). */
+const tasksOpen = atom({ plugin: 'bonnevie-kit', key: 'tasksOpen' } as const, false)
 const tasksAutoOpened = atom({ plugin: 'bonnevie-kit', key: 'tasksAutoOpened' } as const, false)
 
 const STATUSES: readonly StepStatus[] = ['pending', 'in_progress', 'completed']
@@ -64,8 +66,9 @@ const SECTION = [
 export const doneCount = (p: Plan | null) => (p ? p.steps.filter(s => s.status === 'completed').length : 0)
 export const isUnfinished = (p: Plan | null) => !!p && p.steps.length > 0 && p.steps.some(s => s.status !== 'completed')
 const activeStep = (p: Plan | null) => p?.steps.find(s => s.status === 'in_progress')
-/** The band's label: the title, else the step in progress, else the first open one. */
-export const planLabel = (p: Plan) => p.title?.trim() || activeStep(p)?.text || p.steps.find(s => s.status !== 'completed')?.text || 'Tasks'
+/** The band's label: the step in progress, else the first open one, else the title. Miggy chose the
+ *  step over the title on 2026-12-09: a title like "Repos, sessions, footage" says nothing about what is happening. */
+export const planLabel = (p: Plan) => activeStep(p)?.text || p.steps.find(s => s.status !== 'completed')?.text || p.title?.trim() || 'Tasks'
 
 /** Checks the tool's input; returns the steps or why not. */
 export function parseSteps(input: unknown): { steps: Step[]; title?: string } | { error: string } {
@@ -284,38 +287,70 @@ export function registerTasks(on: On) {
     return { ...ran, context: [...(ran.context ?? []), nudge] } as typeof ran
   })
 
-  // The band: one quiet line while a plan has open steps.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    noteViewport(e)
-    if (!isOn(ID) || isHidden(ID) || e.props.hasSurvey) return next(e)
-    if (isManual(ID) && !(await read($, tasksSummoned))) return next(e)
-    const plan = await read($, tasksPlan)
-    if (!plan || !isUnfinished(plan)) return next(e)
-    const els = $.ui.resolve(e)
-    const { Box, Text } = els
-    const desk = e.surface !== 'terminal'
-    const done = doneCount(plan)
-    const total = plan.steps.length
-    // One band row is shared by every feature: put this line above what comes back.
-    const below = await next(e)
-    const line = (
-      <Box key="tasks-band" flexDirection="row" alignItems="center" gap={1}>
-        {mark(els)}
-        <Text size="footnote" weight="medium" wrap="truncate-end" {...(desk ? { color: INK } : {})}>
-          {planLabel(plan)}
-        </Text>
-        <Text size="footnote" tabular {...muted(desk)}>
-          · {done} of {total}
-        </Text>
-        {hairline(els, done / total, { px: 48 }, { cells: 8 })}
-      </Box>
-    )
-    if (!below) return line
-    return (
-      <Box flexDirection="column">
-        {line}
-        {below as never}
-      </Box>
-    )
-  })
+}
+
+/** This feature's segment of the band above the prompt (kit/band.tsx draws the b. mark and the row). */
+export async function tasksBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  noteViewport(e)
+  if (!isOn(ID) || isHidden(ID) || e.props.hasSurvey) return null
+  if (isManual(ID) && !(await read($, tasksSummoned))) return null
+  const plan = await read($, tasksPlan)
+  if (!plan || !isUnfinished(plan)) return null
+  const els = $.ui.resolve(e)
+  const { Box, Button, Text } = els
+  const desk = e.surface !== 'terminal'
+  const done = doneCount(plan)
+  const total = plan.steps.length
+  const open = await read($, tasksOpen)
+  return (
+    <Box key="tasks-band" flexDirection="row" alignItems="center" gap={1}>
+      <Text size="footnote" weight="medium" wrap="truncate-end" {...(desk ? { color: INK } : {})}>
+        {planLabel(plan)}
+      </Text>
+      <Text size="footnote" tabular {...muted(desk)}>
+        · {done} of {total}
+      </Text>
+      {hairline(els, done / total, { px: 48 }, { cells: 8 })}
+      <Button key="tasks-steps" plain label={open ? 'Hide' : 'Steps'} onPress={() => update($, tasksOpen, v => !v)} />
+    </Box>
+  )
+}
+
+/** The open Steps list (the Steps button), or null. The band draws it under the whole stack, beside no mark. */
+export async function tasksSteps($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  if (!(await read($, tasksOpen)) || (await tasksBand($, e)) === null) return null
+  const plan = await read($, tasksPlan)
+  if (!plan) return null
+  const els = $.ui.resolve(e)
+  const { Box, Text } = els
+  const desk = e.surface !== 'terminal'
+  // The list: done dim with a tick, the current one lit, the rest grey; the plan's title on top.
+  const mark = (st: Step['status']) => (st === 'completed' ? '✓' : st === 'in_progress' ? '●' : '○')
+  return (
+    <Box key="tasks-steps-list" flexDirection="column">
+      {plan.title?.trim() ? (
+        <Box key="tasks-title">
+          <Text size="caption" wrap="truncate-end" {...muted(desk)}>
+            {plan.title.trim()}
+          </Text>
+        </Box>
+      ) : null}
+      {plan.steps.map((st, i) => (
+        <Box key={`tasks-step-${i}`} flexDirection="row" alignItems="center" gap={1}>
+          {desk ? (
+            icon(els, st.status === 'completed' ? 'done' : st.status === 'in_progress' ? 'active' : 'pending', st.status.replace('_', ' '))
+          ) : (
+            <Text dimColor={st.status !== 'in_progress'}>{mark(st.status)}</Text>
+          )}
+          <Text
+            size="footnote"
+            wrap="truncate-end"
+            {...(st.status === 'in_progress' ? { ...ink(desk), weight: 'medium' as const } : muted(desk))}
+          >
+            {st.text}
+          </Text>
+        </Box>
+      ))}
+    </Box>
+  )
 }

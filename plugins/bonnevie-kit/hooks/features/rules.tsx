@@ -9,7 +9,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput } from 'claude-code'
 import type { On } from '../kit/on'
-import { INK, MUTED, markSvg } from '../kit/brand'
+import { INK, MUTED } from '../kit/brand'
 import { claudeDir, homeDir, isManual, isOn } from '../kit/config'
 import { FEATURES } from '../kit/features'
 
@@ -181,38 +181,16 @@ async function skip($: EngineInterface) {
 
 type Row = { label: string; detail: string; buttons: Array<{ key: string; label: string; onPress: () => void }> }
 
-function drawRow($: EngineInterface, e: RenderInput<'AbovePrompt'>, row: Row, below: unknown) {
-  let tree
-  if (e.surface === 'desktop') {
-    const { Box, Text, Button, Svg } = $.ui.resolve(e)
-    tree = (
-      <Box key="rules-band" flexDirection="row" alignItems="center" gap={1}>
-        <Svg source={markSvg(14)} alt="b." width={14} height={14} />
-        <Text size="footnote" weight="medium" color={INK}>{row.label}</Text>
-        <Text size="footnote" color={MUTED} wrap="truncate-end">{`· ${row.detail}`}</Text>
-        {row.buttons.map(b => (
-          <Button key={b.key} plain label={b.label} onPress={b.onPress} />
-        ))}
-      </Box>
-    )
-  } else {
-    const { Box, Text, Button } = $.ui.resolve(e)
-    tree = (
-      <Box key="rules-band" flexDirection="row" gap={1}>
-        <Text>{row.label}</Text>
-        <Text dimColor wrap="truncate-end">{`· ${row.detail}`}</Text>
-        {row.buttons.map(b => (
-          <Button key={b.key} plain label={b.label} onPress={b.onPress} />
-        ))}
-      </Box>
-    )
-  }
-  if (!below) return tree
-  const { Box } = $.ui.resolve(e)
+function drawRow($: EngineInterface, e: RenderInput<'AbovePrompt'>, row: Row) {
+  const desk = e.surface !== 'terminal'
+  const { Box, Text, Button } = $.ui.resolve(e)
   return (
-    <Box flexDirection="column">
-      {tree}
-      {below as never}
+    <Box key="rules-band" flexDirection="row" alignItems="center" gap={1}>
+      <Text size="footnote" weight="medium" {...(desk ? { color: INK } : {})}>{row.label}</Text>
+      <Text size="footnote" wrap="truncate-end" {...(desk ? { color: MUTED } : { dimColor: true })}>{`· ${row.detail}`}</Text>
+      {row.buttons.map(b => (
+        <Button key={b.key} plain label={b.label} onPress={b.onPress} />
+      ))}
     </Box>
   )
 }
@@ -255,29 +233,31 @@ export function registerRules(on: On) {
     return { text: `Rule draft is above the prompt: ${draft.rule}` }
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey || !isOn(ID)) return next(e)
-    const [draft, saved, show] = await Promise.all([read($, DRAFT), read($, SAVED), read($, SHOW)])
-    let row: Row | null = null
-    if (draft && (!isManual(ID) || show)) {
-      row = {
-        label: 'Save as rule',
-        detail: draft.rule,
-        buttons: [
-          { key: 'rules-everywhere', label: 'Everywhere', onPress: () => void save($, 'everywhere') },
-          { key: 'rules-project', label: 'This project', onPress: () => void save($, 'project') },
-          { key: 'rules-skip', label: 'Skip', onPress: () => void skip($) },
-        ],
-      }
-    } else if (saved) {
-      row = {
-        label: saved.note ? 'Already saved' : 'Saved',
-        detail: saved.shown,
-        buttons: [
-          { key: 'rules-open', label: 'Open', onPress: () => void openFile($, saved.path) },{ key: 'rules-close', label: 'Close', onPress: () => void update($, SAVED, () => null) }],
-      }
+}
+
+/** This feature's segment of the band above the prompt (kit/band.tsx draws the b. mark and the row). */
+export async function rulesBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  if (e.props.hasSurvey || !isOn(ID)) return null
+  const [draft, saved, show] = await Promise.all([read($, DRAFT), read($, SAVED), read($, SHOW)])
+  let row: Row | null = null
+  if (draft && (!isManual(ID) || show)) {
+    row = {
+      label: 'Save as rule',
+      detail: draft.rule,
+      buttons: [
+        { key: 'rules-everywhere', label: 'Everywhere', onPress: () => void save($, 'everywhere') },
+        { key: 'rules-project', label: 'This project', onPress: () => void save($, 'project') },
+        { key: 'rules-skip', label: 'Skip', onPress: () => void skip($) },
+      ],
     }
-    if (!row) return next(e)
-    return drawRow($, e, row, await next(e))
-  })
+  } else if (saved) {
+    row = {
+      label: saved.note ? 'Already saved' : 'Saved',
+      detail: saved.shown,
+      buttons: [
+        { key: 'rules-open', label: 'Open', onPress: () => void openFile($, saved.path) },{ key: 'rules-close', label: 'Close', onPress: () => void update($, SAVED, () => null) }],
+    }
+  }
+  if (!row) return null
+  return drawRow($, e, row)
 }

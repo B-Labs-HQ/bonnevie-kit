@@ -15,9 +15,9 @@
 // refuse. Manual = no offers of its own (the long-turn band, the offer tool); /ping
 // still turns pings on and notify still works.
 import { atom, read, update } from 'claude-code'
-import type { ElementTable, EngineInterface, PluginOptions } from 'claude-code'
+import type { ElementTable, EngineInterface, RenderInput, PluginOptions } from 'claude-code'
 
-import { INK, MUTED, markSvg } from '../kit/brand'
+import { INK, MUTED } from '../kit/brand'
 import { isManual, isOn } from '../kit/config'
 import type { On } from '../kit/on'
 
@@ -29,7 +29,6 @@ const OFF_TEXT = 'Ping is off. Turn it on in the Mods tab.'
 const API = 'https://api.telegram.org'
 
 // The b. mark where the surface draws Svg; the terminal has none.
-const mark = (els: ElementTable) => ('Svg' in els ? <els.Svg source={markSvg(14)} alt="b." width={14} height={14} /> : null)
 
 const mode = atom({ plugin: 'bonnevie-kit', key: 'pingMode' } as const, 'off' as PingMode)
 const offer = atom({ plugin: 'bonnevie-kit', key: 'pingOffer' } as const, null as { about: string } | null)
@@ -420,48 +419,49 @@ export function registerPing(on: On, options: PluginOptions = {}) {
     return { text: running ? 'Will ping your phone when this turn ends.' : 'Will ping your phone when the next turn ends.' }
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!isOn(ID) || e.props.hasSurvey) return next(e)
-    const m = await read($, mode)
-    const o = await read($, offer)
-    const long = await read($, longRun)
-    const sent = await read($, lastSent)
-    const manual = isManual(ID)
-    const els = $.ui.resolve(e)
-    const { Box, Button, Text } = els
-    const desk = e.surface !== 'terminal'
-    const ink = desk ? { color: INK } : {}
-    const muted = desk ? { color: MUTED } : { dimColor: true }
-    // One quiet line: the b. mark, the label, quiet text buttons.
-    const row = (text: string, primary: boolean, buttons: JSX.Element[]) => (
-      <Box flexDirection="row" alignItems="center" gap={1}>
-        {mark(els)}
-        <Text size="footnote" wrap="truncate-end" {...(primary ? { ...ink, weight: 'medium' as const } : muted)}>
-          {text}
-        </Text>
-        {buttons}
-      </Box>
-    )
+}
 
-    if (o && m === 'off' && !manual && ready) {
-      return row(`Ping your phone when ${o.about}?`, true, [
-        <Button key="offer-once" label="Yes" plain dimColor onPress={async () => { await setMode($, 'once'); await update($, offer, () => null) }} />,
-        <Button key="offer-on" label="Every update" plain dimColor onPress={async () => { await setMode($, 'on'); await update($, offer, () => null) }} />,
-        <Button key="offer-no" label="No" plain dimColor onPress={() => update($, offer, () => null)} />,
-      ])
-    }
-    if (long && m === 'off' && !manual && ready) {
-      return row('Ping your phone when this is done?', true, [
-        <Button key="long-yes" label="Ping me" plain dimColor onPress={() => setMode($, 'once')} />,
-        <Button key="long-no" label="Not now" plain dimColor onPress={() => update($, longRun, () => false)} />,
-      ])
-    }
-    if (m !== 'off') {
-      const what = m === 'once' ? 'Ping when this finishes' : 'Pings on'
-      return row(`${what}${sent ? ` · sent ${sent}` : ''}`, false, [
-        <Button key="stop" label={m === 'once' ? 'Cancel' : 'Stop'} plain dimColor onPress={() => setMode($, 'off')} />,
-      ])
-    }
-    return next(e)
-  })
+/** This feature's segment of the band above the prompt (kit/band.tsx draws the b. mark and the row). */
+export async function pingBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  if (!isOn(ID) || e.props.hasSurvey) return null
+  const m = await read($, mode)
+  const o = await read($, offer)
+  const long = await read($, longRun)
+  const sent = await read($, lastSent)
+  const manual = isManual(ID)
+  const els = $.ui.resolve(e)
+  const { Box, Button, Text } = els
+  const desk = e.surface !== 'terminal'
+  const ink = desk ? { color: INK } : {}
+  const muted = desk ? { color: MUTED } : { dimColor: true }
+  // One quiet segment: the label, quiet text buttons (the band adds the b. mark).
+  const row = (text: string, primary: boolean, buttons: JSX.Element[]) => (
+    <Box flexDirection="row" alignItems="center" gap={1}>
+      <Text size="footnote" wrap="truncate-end" {...(primary ? { ...ink, weight: 'medium' as const } : muted)}>
+        {text}
+      </Text>
+      {buttons}
+    </Box>
+  )
+
+  if (o && m === 'off' && !manual && ready) {
+    return row(`Ping your phone when ${o.about}?`, true, [
+      <Button key="offer-once" label="Yes" plain dimColor onPress={async () => { await setMode($, 'once'); await update($, offer, () => null) }} />,
+      <Button key="offer-on" label="Every update" plain dimColor onPress={async () => { await setMode($, 'on'); await update($, offer, () => null) }} />,
+      <Button key="offer-no" label="No" plain dimColor onPress={() => update($, offer, () => null)} />,
+    ])
+  }
+  if (long && m === 'off' && !manual && ready) {
+    return row('Ping your phone when this is done?', true, [
+      <Button key="long-yes" label="Ping me" plain dimColor onPress={() => setMode($, 'once')} />,
+      <Button key="long-no" label="Not now" plain dimColor onPress={() => update($, longRun, () => false)} />,
+    ])
+  }
+  if (m !== 'off') {
+    const what = m === 'once' ? 'Ping when this finishes' : 'Pings on'
+    return row(`${what}${sent ? ` · sent ${sent}` : ''}`, false, [
+      <Button key="stop" label={m === 'once' ? 'Cancel' : 'Stop'} plain dimColor onPress={() => setMode($, 'off')} />,
+    ])
+  }
+  return null
 }

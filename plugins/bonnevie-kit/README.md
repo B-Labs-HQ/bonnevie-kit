@@ -11,8 +11,9 @@ Everything that makes Claude Code nicer to work in, in one plugin and one pane t
 | Brief | Turns a long, messy prompt into a clear brief before it is sent | `/shape` |
 | Rules | When you correct Claude, saves the fix as a rule it keeps | `/rules` |
 | Ping | Pings your phone on Telegram when a long job finishes | `/ping` |
-| Cache Clock | Counts down until the chat's cache goes cold; Keep warm holds it, and warns before it costs more than going cold | `/cacheclock`, `/keepwarm` |
+| Cache Clock | Counts down until the chat's cache goes cold; Keep warm and Auto keep it warm, show each ping's cost as a share of going cold, and stop before keeping warm costs more | `/cacheclock`, `/keepwarm` |
 | Screen Share | Covers emails, phone numbers, amounts and names while you record | `/screenshare` |
+| Updates | Keeps the kit current (asks first, or installs by itself) and says what's new | `/kitupdate` |
 
 `/kit` opens the BonnevieLabs pane: **Tasks · Helpers · Mods**. In Mods you turn each feature on or off, show or hide it, and set it to **Auto** (it acts by itself) or **Manual** (only when you run its command). Settings apply in every chat.
 

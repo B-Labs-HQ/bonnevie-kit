@@ -3,7 +3,7 @@
 // may import from here. Rules: docs/DESIGN.md ("The look").
 import { atom, update } from 'claude-code'
 import type { ElementTable, EngineInterface, RenderInput, RenderSurface } from 'claude-code'
-import { ACCENT_TEXT, GLASS_BG, GLASS_EDGE, INK, MUTED, TRACK, ACCENT_LIGHT, ACCENT, hairlineSvg, hairlineText, markSvg } from './brand'
+import { ACCENT_TEXT, CHIP_BG, GLASS_BG, GLASS_EDGE, pad, INK, MUTED, TRACK, ACCENT_DRAWN, hairlineSvg, hairlineText, markSvg } from './brand'
 
 /** The hub's one pane. */
 export const HUB_PANE = 'bonnevie'
@@ -79,6 +79,39 @@ export function hairline(els: ElementTable, frac: number, desk: { px: number }, 
 /** Pixels for a hairline that spans most of a pane body of `columns` cells. */
 export const spanPx = (columns: number, inset = 4) => Math.max(40, (columns - inset) * 7)
 
+// ---- a segmented choice -----------------------------------------------------------
+
+/**
+ * Every option of one setting in a row, the current one lit (a glass pill with silver
+ * text on desktop, silver text on the terminal), the rest dim. Pressing one picks it.
+ * Keys: `${key}:${value}`.
+ */
+export function segmented(
+  ctx: Pick<TabCtx, 'els' | 'isDesk'>,
+  key: string,
+  options: readonly { value: string; label: string }[],
+  current: string,
+  pick: (value: string) => unknown,
+) {
+  const { Box, Button, Text } = ctx.els
+  return (
+    <Box key={key} flexDirection="row" alignItems="center" gap={1}>
+      {options.map(o => {
+        const k = `${key}:${o.value}`
+        if (o.value !== current) return <Button key={k} label={o.label} plain dimColor onPress={() => pick(o.value)} />
+        // Desktop: a tint on the label itself, one text line tall (a Box border costs a row above and below).
+        return (
+          <Button key={k} label={o.label} plain onPress={() => pick(o.value)}>
+            <Text size="footnote" weight="medium" color={ACCENT_TEXT} {...(ctx.isDesk ? { backgroundColor: CHIP_BG } : {})}>
+              {ctx.isDesk ? pad(o.label) : o.label}
+            </Text>
+          </Button>
+        )
+      })}
+    </Box>
+  )
+}
+
 // ---- the glass card ---------------------------------------------------------------
 
 /**
@@ -115,7 +148,7 @@ export function emptyLine(ctx: Pick<TabCtx, 'els' | 'isDesk'>, text: string) {
 /** Small monochrome line icons (desktop). */
 export const ICON = {
   done: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 6.3l2.2 2.2 4.6-4.9" fill="none" stroke="#9C9A94" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  active: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.9"/></filter></defs><style>.as{stroke:${ACCENT_LIGHT}}@media (prefers-color-scheme:dark){.as{stroke:${ACCENT}}}</style><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-opacity=".6" stroke-width="1.6" filter="url(#g)"/><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-width="1.3"/></svg>`,
+  active: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.9"/></filter></defs><style>.as{stroke:${ACCENT_DRAWN}}</style><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-opacity=".6" stroke-width="1.6" filter="url(#g)"/><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-width="1.3"/></svg>`,
   pending: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.9" fill="none" stroke="${TRACK}" stroke-width="1.3"/></svg>`,
 } as const
 

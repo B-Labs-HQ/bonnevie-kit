@@ -9,9 +9,9 @@
 // Switches (kit/config.ts): off = no note, no row, /think refuses. Manual = no
 // automatic lens; a pinned or one-message thinker picked with /think still applies.
 import { atom, read, update } from 'claude-code'
-import type { ElementTable, EngineInterface } from 'claude-code'
+import type { ElementTable, EngineInterface, RenderInput } from 'claude-code'
 
-import { INK, MUTED, markSvg } from '../kit/brand'
+import { INK, MUTED } from '../kit/brand'
 import { isManual, isOn } from '../kit/config'
 import type { On } from '../kit/on'
 import { THINKERS, autoNote, byId, match, pinnedNote } from './thinkers'
@@ -20,7 +20,6 @@ const ID = 'think'
 const OFF_TEXT = 'Think is off. Turn it on in the Mods tab.'
 
 // The b. mark where the surface draws Svg; the terminal has none.
-const mark = (els: ElementTable) => ('Svg' in els ? <els.Svg source={markSvg(14)} alt="b." width={14} height={14} /> : null)
 
 const mode = atom({ plugin: 'bonnevie-kit', key: 'thinkMode' } as const, 'auto')
 const once = atom({ plugin: 'bonnevie-kit', key: 'thinkOnce' } as const, '')
@@ -155,64 +154,65 @@ export function registerThink(on: On) {
     }
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!isOn(ID) || e.props.hasSurvey) return next(e)
-    const m = await read($, mode)
-    const o = await read($, once)
-    const picking = await read($, isPicking)
-    const els = $.ui.resolve(e)
-    const { Box, Button, Text } = els
-    const desk = e.surface !== 'terminal'
-    const ink = desk ? { color: INK } : {}
-    const muted = desk ? { color: MUTED } : { dimColor: true }
-    // One quiet line: the b. mark, the label, muted detail, quiet text buttons.
-    const row = (children: JSX.Element[]) => (
-      <Box flexDirection="row" alignItems="center" gap={1}>
-        {mark(els)}
-        {children}
-      </Box>
-    )
-    const name = (key: string, text: string) => (
-      <Text key={key} size="footnote" weight="medium" wrap="truncate-end" {...ink}>
-        {text}
-      </Text>
-    )
-    const note = (key: string, text: string) => (
-      <Text key={key} size="footnote" wrap="truncate-end" {...muted}>
-        {text}
-      </Text>
-    )
+}
 
-    if (picking) {
-      // The current choice is drawn at full strength, the rest dim.
-      return row([
-        name('l', 'Think like'),
-        <Button key="pick-auto" label="Auto" plain dimColor={m !== 'auto'} onPress={() => setMode($, 'auto')} />,
-        ...THINKERS.map(t => (
-          <Button key={`pick-${t.id}`} label={t.name} plain dimColor={m !== t.id} onPress={() => setMode($, t.id)} />
-        )),
-        <Button key="pick-off" label="Off" plain dimColor={m !== 'off'} onPress={() => setMode($, 'off')} />,
-        <Button key="pick-close" label="Close" plain dimColor onPress={() => update($, isPicking, () => false)} />,
-      ])
-    }
-    const onceT = o ? byId(o) : undefined
-    if (onceT) {
-      return row([
-        name('l', onceT.name),
-        note('n', 'next message only'),
-        <Button key="once-cancel" label="Cancel" plain dimColor onPress={() => update($, once, () => '')} />,
-      ])
-    }
-    const pinned = byId(m)
-    if (pinned) {
-      return row([
-        name('l', pinned.name),
-        note('n', 'thinking lens'),
-        <Button key="change" label="Change" plain dimColor onPress={() => update($, isPicking, () => true)} />,
-        <Button key="to-auto" label="Auto" plain dimColor onPress={() => setMode($, 'auto')} />,
-      ])
-    }
-    // Auto and off draw nothing: auto shows itself in the reply, when it is used.
-    return next(e)
-  })
+/** This feature's segment of the band above the prompt (kit/band.tsx draws the b. mark and the row). */
+export async function thinkBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  if (!isOn(ID) || e.props.hasSurvey) return null
+  const m = await read($, mode)
+  const o = await read($, once)
+  const picking = await read($, isPicking)
+  const els = $.ui.resolve(e)
+  const { Box, Button, Text } = els
+  const desk = e.surface !== 'terminal'
+  const ink = desk ? { color: INK } : {}
+  const muted = desk ? { color: MUTED } : { dimColor: true }
+  // One quiet segment: the label, muted detail, quiet text buttons (the band adds the b. mark).
+  const row = (children: JSX.Element[]) => (
+    <Box flexDirection="row" alignItems="center" gap={1}>
+      {children}
+    </Box>
+  )
+  const name = (key: string, text: string) => (
+    <Text key={key} size="footnote" weight="medium" wrap="truncate-end" {...ink}>
+      {text}
+    </Text>
+  )
+  const note = (key: string, text: string) => (
+    <Text key={key} size="footnote" wrap="truncate-end" {...muted}>
+      {text}
+    </Text>
+  )
+
+  if (picking) {
+    // The current choice is drawn at full strength, the rest dim.
+    return row([
+      name('l', 'Think like'),
+      <Button key="pick-auto" label="Auto" plain dimColor={m !== 'auto'} onPress={() => setMode($, 'auto')} />,
+      ...THINKERS.map(t => (
+        <Button key={`pick-${t.id}`} label={t.name} plain dimColor={m !== t.id} onPress={() => setMode($, t.id)} />
+      )),
+      <Button key="pick-off" label="Off" plain dimColor={m !== 'off'} onPress={() => setMode($, 'off')} />,
+      <Button key="pick-close" label="Close" plain dimColor onPress={() => update($, isPicking, () => false)} />,
+    ])
+  }
+  const onceT = o ? byId(o) : undefined
+  if (onceT) {
+    return row([
+      name('l', onceT.name),
+      note('n', 'next message only'),
+      <Button key="once-cancel" label="Cancel" plain dimColor onPress={() => update($, once, () => '')} />,
+    ])
+  }
+  const pinned = byId(m)
+  if (pinned) {
+    return row([
+      name('l', pinned.name),
+      note('n', 'thinking lens'),
+      <Button key="change" label="Change" plain dimColor onPress={() => update($, isPicking, () => true)} />,
+      <Button key="to-auto" label="Auto" plain dimColor onPress={() => setMode($, 'auto')} />,
+    ])
+  }
+  // Auto and off draw nothing: auto shows itself in the reply, when it is used.
+  return null
 }

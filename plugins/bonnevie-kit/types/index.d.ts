@@ -18,6 +18,8 @@ declare module 'claude-code' {
       } | null>
       /** `/tasks` was used in this chat (manual mode shows the band after it). */
       tasksSummoned: boolean
+      tasksOpen: boolean
+      briefSliding: boolean
       /** The hub has opened by itself on a plan once in this chat. */
       tasksAutoOpened: boolean
       // --- helpers ---
@@ -63,7 +65,7 @@ declare module 'claude-code' {
       /** A ticking clock ($.clock ms) the band redraws from while it is on screen. */
       cacheclockTick: number
       /** Keep warm in progress: the one ping "Keep warm" sends (auto false), or Auto with its count and its break-even limit. null when idle. */
-      cacheclockWarm: { auto: boolean; pings: number; limit: number; sending: boolean; fails: number } | null
+      cacheclockWarm: { auto: boolean; pings: number; limit: number; sending: boolean; fails: number; spent?: number } | null
       /** The band is showing Auto's cost warning, waiting for Start or Cancel. */
       cacheclockAsk: boolean
       // --- handoff ---
@@ -94,6 +96,16 @@ declare module 'claude-code' {
       screenshareOn: boolean
       /** Names the person added with `/screenshare add <name>` (mirrors $.store so drawings redraw). */
       screenshareNames: string[]
+      // --- updates ---
+      /** The updates line above the prompt: the first-run question, a new version, its progress, or what's new. null when none. */
+      updatesBand:
+        | { kind: 'choose' }
+        | { kind: 'available'; version: string; line: string }
+        | { kind: 'running'; version: string }
+        | { kind: 'downloaded'; version: string; line: string }
+        | { kind: 'failed'; version: string }
+        | { kind: 'new'; version: string; line: string }
+        | null
     }
   }
 }

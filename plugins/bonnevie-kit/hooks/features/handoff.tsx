@@ -10,7 +10,7 @@
 // Where there is nothing to fork (or the fork fails), it falls back to `$.model.complete`
 // over the transcript as text. A draft is written first so nothing is lost.
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, RenderElement } from 'claude-code'
+import type { EngineInterface, RenderInput, RenderElement } from 'claude-code'
 import type { On } from '../kit/on'
 import { choice, claudeDir, isHidden, isManual, isOn } from '../kit/config'
 import { HANDOFF_AFTER } from '../kit/features'
@@ -379,7 +379,7 @@ type AnyEls = Els & { Svg?: unknown }
 type Ctor = (p: Record<string, unknown>) => RenderElement
 type Table = { Box: Ctor; Text: Ctor; Button: Ctor; Svg?: Ctor }
 
-/** One quiet band line: the b. mark, a label (INK, medium), a detail (MUTED), an optional hairline, quiet buttons. */
+/** One quiet band segment: a label (INK, medium), a detail (MUTED), an optional hairline, quiet buttons. The band adds the b. mark. */
 export function bandLine(
   els: AnyEls,
   surface: string,
@@ -389,14 +389,13 @@ export function bandLine(
     detailAccent?: boolean
     frac?: number
     hairlinePx?: number
-    buttons?: { key: string; label: string; onPress: () => unknown }[]
+    buttons?: { key: string; label: string; onPress: () => unknown; note?: string }[]
   },
 ): RenderElement {
   const { Box, Text, Button, Svg } = els as unknown as Table
   const desktop = surface !== 'terminal' && Svg !== undefined
   const px = parts.hairlinePx ?? 48
   const kids: RenderElement[] = []
-  if (desktop && Svg) kids.push(<Svg source={markSvg(14)} alt="b." width={14} height={14} />)
   kids.push(
     <Text size="footnote" color={INK} weight="medium">
       {parts.label}
@@ -426,7 +425,22 @@ export function bandLine(
       )
     }
   }
-  for (const b of parts.buttons ?? []) kids.push(<Button key={b.key} plain label={b.label} onPress={b.onPress} />)
+  for (const b of parts.buttons ?? []) {
+    kids.push(<Button key={b.key} plain label={b.label} onPress={b.onPress} />)
+    // A muted word or two that belongs to the button: "Keep warm saves 95%".
+    if (b.note)
+      kids.push(
+        desktop ? (
+          <Text key={`${b.key}-note`} size="footnote" color={MUTED} tabular>
+            {b.note}
+          </Text>
+        ) : (
+          <Text key={`${b.key}-note`} dimColor>
+            {b.note}
+          </Text>
+        ),
+      )
+  }
   return (
     <Box flexDirection="row" alignItems="center" gap={1}>
       {kids}
@@ -558,10 +572,9 @@ export function registerHandoff(on: On) {
     }
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.plugin !== $.plugin.name) return next(e)
-    const els = $.ui.resolve(e) as AnyEls
-    const mine = await drawHandoff($, e, els)
-    return stackBand(els, mine, next(e))
-  })
+}
+
+/** This feature's segment of the band above the prompt (kit/band.tsx draws the b. mark and the row). */
+export async function handoffBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  return drawHandoff($, e, $.ui.resolve(e) as AnyEls)
 }

@@ -12,6 +12,8 @@ import { registerHandoff } from './features/handoff'
 import { registerBrief } from './features/brief'
 import { registerRules } from './features/rules'
 import { registerScreenshare } from './features/screenshare'
+import { registerBand } from './kit/band'
+import { registerUpdates } from './features/updates'
 
 export const register: Register = (on, options) => {
   // A matcher every event passes: the engine refuses two matcher-less hooks on one event,
@@ -25,6 +27,8 @@ export const register: Register = (on, options) => {
     return next(e)
   })
   registerHub(on)
+  // The one band above the prompt: features add their segments to it (kit/band.tsx).
+  registerBand(on)
   registerTasks(on)
   registerHelpers(on)
   registerThink(on)
@@ -34,4 +38,5 @@ export const register: Register = (on, options) => {
   registerBrief(on)
   registerRules(on)
   registerScreenshare(on)
+  registerUpdates(on)
 }

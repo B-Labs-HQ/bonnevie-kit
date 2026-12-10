@@ -95,8 +95,8 @@ The kit checks GitHub for a new version when a chat starts, at most every few ho
   Later.
 - **By itself**: the kit installs the new version, which loads in your next chat.
 
-The first chat on a new version shows one line on what changed. To update by hand (needed once for versions before
-0.1.8):
+The first chat on a new version shows one line on what changed. To update by hand, or once
+if you tried a 0.1 preview build:
 
 ```bash
 claude plugin marketplace update bonnevielabs

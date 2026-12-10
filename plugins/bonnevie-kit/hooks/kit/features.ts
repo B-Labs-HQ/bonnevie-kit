@@ -3,7 +3,7 @@
 //   "<id>": false            the feature is off: it draws, injects and sends nothing
 //   "<id>:hidden": true      on, but its band/pane stays out of sight
 //   "<id>:mode": "manual"    it never offers or acts by itself; only its command runs it
-// Absent keys mean on, shown, auto. `hidden` lists features hidden by default.
+// Absent keys mean on (unless offByDefault), shown, auto. `hidden` lists features hidden by default.
 
 export type FeatureId =
   | 'tasks'
@@ -19,6 +19,8 @@ export type FeatureId =
   | 'updates'
 
 export type Feature = {
+  /** Mods that call the model say so beside their ? in red ("uses"); Cache Clock, which cuts cost, says "saves". */
+  tokens?: 'uses' | 'saves'
   id: FeatureId
   title: string
   /** One plain sentence: what it does for you. */
@@ -31,6 +33,8 @@ export type Feature = {
   hasHide: boolean
   /** Hidden until the person shows it. */
   hiddenByDefault?: boolean
+  /** Off until the person turns it on (stored as "<id>": true once on). */
+  offByDefault?: boolean
   /** Extra choices, each one button in the Mods tab that steps through its values (the first is the default). */
   choices?: readonly Choice[]
 }
@@ -45,10 +49,10 @@ export type Choice = {
 
 export const HANDOFF_AFTER: Choice = {
   key: 'after',
-  title: 'Old chat',
+  title: 'Old session',
   values: [
-    { value: 'keep', label: 'Keep chat', note: 'Opens a new chat. This one stays in your list.' },
-    { value: 'replace', label: 'Replace chat', note: 'Continues in this chat. The old one reopens with claude --resume.' },
+    { value: 'keep', label: 'Keep session', note: 'Opens a new session. This one stays in your list.' },
+    { value: 'replace', label: 'Replace session', note: 'Carries on in this session. The old one reopens with claude --resume.' },
   ],
 }
 
@@ -72,15 +76,15 @@ export const UPDATES_INSTALL: Choice = {
 }
 
 export const FEATURES: readonly Feature[] = [
-  { id: 'tasks', title: 'Tasks', what: "Claude's to-do list above the prompt.", command: '/todo', hasMode: true, hasHide: true },
-  { id: 'helpers', title: 'Helpers', what: 'Live cards for subagents and what they cost.', command: '/helpers', hasMode: true, hasHide: true },
-  { id: 'think', title: 'Think', what: 'A thinking lens (Socrates, Munger...) for real questions.', command: '/think', hasMode: true, hasHide: false },
-  { id: 'handoff', title: 'Handoff', what: 'Moves the work to a fresh chat near the context limit.', command: '/refresh', hasMode: true, hasHide: true, choices: [HANDOFF_AFTER] },
-  { id: 'brief', title: 'Brief', what: 'Turns a long, messy prompt into a clear brief.', command: '/shape', hasMode: true, hasHide: false },
-  { id: 'rules', title: 'Rules', what: 'Saves your corrections as rules Claude keeps.', command: '/rules', hasMode: true, hasHide: false },
-  { id: 'ping', title: 'Ping', what: 'Pings your phone when a long job finishes.', command: '/ping', hasMode: true, hasHide: false },
-  { id: 'cacheclock', title: 'Cache Clock', what: 'Time left before the cache goes cold, and keep warm.', command: '/cacheclock', hasMode: false, hasHide: true, choices: [CACHE_KEEPWARM] },
-  { id: 'screenshare', title: 'Screen Share', what: 'Covers emails, numbers and names while you record.', command: '/screenshare', hasMode: false, hasHide: false },
-  { id: 'updates', title: 'Updates', what: "Keeps the kit current and says what's new.", command: '/kitupdate', hasMode: false, hasHide: false, choices: [UPDATES_INSTALL] },
-  { id: 'autoopen', title: 'Open on start', what: 'Opens this pane when a new chat starts.', command: '/kit', hasMode: false, hasHide: false },
+  { id: 'tasks', title: 'Tasks', what: "Claude's to-do list, live.", command: '/todo', hasMode: true, hasHide: true },
+  { id: 'helpers', title: 'Helpers', what: 'Your subagents at work, live, with their cost.', command: '/helpers', hasMode: true, hasHide: true },
+  { id: 'think', offByDefault: true, title: 'Think', what: 'A thinking lens for real questions.', command: '/think', hasMode: true, hasHide: false, tokens: 'uses' },
+  { id: 'handoff', title: 'Handoff', what: 'Carries on in a new session when this one fills up.', command: '/refresh', hasMode: true, hasHide: true, choices: [HANDOFF_AFTER], tokens: 'uses' },
+  { id: 'brief', title: 'Refine', what: 'Polishes short prompts, structures long ones.', command: '/structure', hasMode: true, hasHide: false, tokens: 'uses' },
+  { id: 'rules', title: 'Lessons', what: 'You choose what goes into Claude\'s memory.', command: '/rules', hasMode: true, hasHide: false, tokens: 'uses' },
+  { id: 'ping', offByDefault: true, title: 'Phone Alerts', what: 'Alerts your phone when a job finishes.', command: '/ping', hasMode: true, hasHide: false },
+  { id: 'cacheclock', title: 'Cache Clock', what: 'How long your cache stays cheap.', command: '/cacheclock', hasMode: false, hasHide: true, choices: [CACHE_KEEPWARM], tokens: 'saves' },
+  { id: 'screenshare', title: 'Screen Share', what: 'Hides emails, numbers and names on screen.', command: '/screenshare', hasMode: false, hasHide: false },
+  { id: 'updates', title: 'Updates', what: 'Keeps the kit up to date.', command: '/kitupdate', hasMode: false, hasHide: false, choices: [UPDATES_INSTALL] },
+  { id: 'autoopen', title: 'Open on start', what: 'Opens this pane in every new chat.', command: '/kit', hasMode: false, hasHide: false },
 ]

@@ -1,6 +1,6 @@
 # 0003: The Helpers mascot is the BonnevieLabs AI star
 
-Date: 2026-12-08. Decided by: Miggy (the ask), Claude (the design). Status: accepted, pending Miggy's look
+Date: 2026-12-08. Decided by: Miggy (the ask), Claude (the design). Status: superseded by 0010 (the office replaced the cards; the star stands in the lounge)
 
 ## Context
 Miggy wanted the helper cards to carry "a JMBL inspired icon, not the logo but its mascot". BonnevieLabs had no mascot on file. The closest thing is the star on the team cards: BonnevieLabs' AI, drawn bursting out of the b.

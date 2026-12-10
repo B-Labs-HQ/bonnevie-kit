@@ -18,14 +18,14 @@ import { atom, read, update } from 'claude-code'
 import type { ElementTable, EngineInterface, RenderInput, PluginOptions } from 'claude-code'
 
 import { INK, MUTED } from '../kit/brand'
-import { isManual, isOn } from '../kit/config'
+import { isManual, isOn, refreshSwitches, setSwitch, switches } from '../kit/config'
 import type { On } from '../kit/on'
 
 type PingMode = 'off' | 'once' | 'on'
 type Creds = { token: string; chatId: string }
 
 const ID = 'ping'
-const OFF_TEXT = 'Ping is off. Turn it on in the Mods tab.'
+const OFF_TEXT = 'Phone Alerts is off. Turn it on in the Mods tab.'
 const API = 'https://api.telegram.org'
 
 // The b. mark where the surface draws Svg; the terminal has none.
@@ -254,6 +254,14 @@ export function registerPing(on: On, options: PluginOptions = {}) {
       if (saved === 'once' || saved === 'on') await update($, mode, () => saved as PingMode)
     }
     await refreshReady($).catch(() => undefined)
+    // Before 1.0.0 Phone Alerts was on by default and an on switch was never saved. Someone who set up a bot then
+    // keeps it on after the new default (off) arrives: a ready bot with no saved switch is saved as on, once.
+    try {
+      await refreshSwitches($)
+      if (ready && switches().ping === undefined) await setSwitch($, 'ping', 'on', true)
+    } catch {
+      // Alerts still follow the default.
+    }
     await $.command.register({
       name: 'ping',
       description:

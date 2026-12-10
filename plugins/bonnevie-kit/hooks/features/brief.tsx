@@ -1,6 +1,6 @@
 // Feature: brief (Brief). See docs/DESIGN.md, "brief".
 //
-// Auto mode: a long, loose prompt (about 120+ words, no clear structure) gets one question
+// Auto mode: a long, loose prompt (about 150+ words, no clear structure) gets one question
 // in the engine's own dialog: "Shape this into a brief first?". On No (or a dismissed
 // dialog) the prompt goes in exactly as typed. On Yes the prompt is held back, a small
 // model call picks up to 3 questions about real gaps or clashes, and a four-part brief
@@ -8,7 +8,8 @@
 // check and send. Nothing is changed or sent without a yes; on any failure the original
 // prompt goes back in the box.
 //
-// `/shape <text>` shapes that text. `/shape` alone shapes the next prompt sent in this chat.
+// `/structure <text>` structures that text. `/structure` alone structures the next prompt sent in this chat.
+// Named Brief (and /shape) until 2026-12-10; Miggy renamed it Structure and asked the command to follow.
 // (The spec says `/brief`, but Claude Code ships a `/brief` of its own and refuses a plugin
 // registering that name; see "Known limits" in docs/DESIGN.md.)
 import { atom, read, update } from 'claude-code'
@@ -16,22 +17,23 @@ import type { EngineInterface } from 'claude-code'
 import type { On } from '../kit/on'
 import { isManual, isOn, numberSetting } from '../kit/config'
 import { FEATURES } from '../kit/features'
+import { spentLine, tokensOf } from '../kit/tokens'
 
 const ID = 'brief' as const
-const TITLE = FEATURES.find(f => f.id === ID)?.title ?? 'Brief'
+const TITLE = FEATURES.find(f => f.id === ID)?.title ?? 'Structure'
 const OFF_LINE = `${TITLE} is off. Turn it on in the Mods tab.`
-export const OFFER = 'Shape this into a brief first?'
+export const OFFER = 'Structure this prompt first?'
 export const LABELS = ['The job:', 'Why:', 'Guardrails:', 'Done means:'] as const
 const QUESTION_MODEL = 'haiku'
 const BRIEF_MODEL = 'sonnet'
 /** Where Shape starts: a prompt this many words or longer (and loose) gets the offer. Set in the Mods tab
  *  with a 0 to 500 bar (Miggy 2026-12-09: "a smooth bar that I can scroll from 0-500", in words). */
 export const WORDS_KEY = 'brief:words'
-export const WORDS_DEFAULT = 120
+export const WORDS_DEFAULT = 150
 export const WORDS_MAX = 500
 export const briefWords = () => numberSetting(WORDS_KEY, WORDS_DEFAULT, 0, WORDS_MAX)
 /** The slash command. `brief` is a built-in name the engine refuses to a plugin. */
-export const COMMAND = 'shape'
+export const COMMAND = 'structure'
 
 const ARMED = atom({ plugin: 'bonnevie-kit', key: 'briefArmed' } as const, false)
 
@@ -40,18 +42,23 @@ const ARMED = atom({ plugin: 'bonnevie-kit', key: 'briefArmed' } as const, false
 
 export const wordCount = (text: string) => (text.trim().match(/\S+/g) ?? []).length
 
-/** At least the set word count (default 120) with no clear structure: few list items, headings or labelled lines. */
+/** At least the set word count (default 150) with no clear structure: few list items, headings or labelled lines. */
 export function isLoose(raw: string): boolean {
   // Only what the person typed counts: tagged blocks (pasted or injected context) and
   // [Image: ...] lines are not a brain dump, and must not push a short ask over the line.
   const text = raw.replace(/<([a-z][\w:-]*)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/^\s*\[(Image|Pasted)[^\]]*\]\s*$/gim, ' ')
-  if (wordCount(text) < Math.max(1, briefWords())) return false
+  // The bar at 0 turns Structure's offer off: every prompt is Polish's (Miggy 2026-12-10: "make 0 polish everything").
+  if (briefWords() === 0) return false
+  if (wordCount(text) < briefWords()) return false
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
   const structured = lines.filter(l => /^([-*•]\s|\d+[.)]\s|#{1,6}\s|[A-Z][\w ]{1,30}:\s)/.test(l)).length
   if (structured >= 3) return false
   if (LABELS.every(label => text.includes(label))) return false
   return true
 }
+
+/** Whether Structure will offer on this prompt (so Think does not ask about it too). */
+export const willStructure = (raw: string) => isOn(ID) && !isManual(ID) && isLoose(raw)
 
 export type Gap = { question: string; options: string[] }
 
@@ -118,12 +125,15 @@ async function fillBox($: EngineInterface, text: string) {
   }
   try {
     await $.ui.copy({ text })
-    $.ui.toast('Brief: the prompt box was busy, so the text is on your clipboard.')
+    $.ui.toast(`${TITLE}: the prompt box was busy, so the text is on your clipboard.`)
   } catch {
-    $.ui.toast('Brief: could not put the text in the prompt box.')
+    $.ui.toast(`${TITLE}: could not put the text in the prompt box.`)
   }
   return false
 }
+
+/** Tokens spent by Structure's calls on the request in hand: the questions call, then the brief. */
+let spent = 0
 
 async function askGaps($: EngineInterface, request: string): Promise<Array<{ question: string; answer: string }>> {
   const r = await $.model.complete({
@@ -135,10 +145,11 @@ async function askGaps($: EngineInterface, request: string): Promise<Array<{ que
     timeoutMs: 30000,
   })
   if (!r.isAnswered) return []
+  spent += tokensOf(r.usage)
   const answers: Array<{ question: string; answer: string }> = []
   for (const gap of parseGaps(r.text)) {
     try {
-      const answer = await $.ui.ask(gap.question, gap.options.length >= 2 ? { options: gap.options, header: 'Brief' } : { header: 'Brief' })
+      const answer = await $.ui.ask(gap.question, gap.options.length >= 2 ? { options: gap.options, header: TITLE } : { header: TITLE })
       if (answer.trim()) answers.push({ question: gap.question, answer: answer.trim() })
     } catch {
       // Dismissed: that gap stays open in the brief.
@@ -149,6 +160,11 @@ async function askGaps($: EngineInterface, request: string): Promise<Array<{ que
 
 /** Shapes `request` into a brief and puts it in the prompt box. Never loses the request. */
 export async function shape($: EngineInterface, request: string) {
+  spent = 0
+  const report = () => {
+    const line = spentLine('Structure', spent, [QUESTION_MODEL, BRIEF_MODEL])
+    if (line) $.ui.toast(line)
+  }
   try {
     const answers = await askGaps($, request)
     const qa = answers.length ? `\n\nAnswers to questions about it:\n${answers.map(a => `- ${a.question} ${a.answer}`).join('\n')}` : ''
@@ -159,20 +175,24 @@ export async function shape($: EngineInterface, request: string) {
       maxTokens: 1500,
       timeoutMs: 90000,
     })
+    if (r.isAnswered) spent += tokensOf(r.usage)
     const brief = r.isAnswered ? cleanBrief(r.text) : ''
     if (!brief) {
       await fillBox($, request)
-      $.ui.toast('Brief: could not shape it. Your prompt is back in the box.')
+      $.ui.toast(`${TITLE}: could not structure it. Your prompt is back in the box.`)
+      report()
       return
     }
     await fillBox($, brief)
+    report()
   } catch {
+    report()
     await fillBox($, request)
-    $.ui.toast('Brief: could not shape it. Your prompt is back in the box.')
+    $.ui.toast(`${TITLE}: could not structure it. Your prompt is back in the box.`)
   }
 }
 
-const HOLD = 'Brief: shaping your prompt. It will be in the prompt box to check and send.'
+const HOLD = `${TITLE}: structuring your prompt. It will be in the prompt box to check and send.`
 
 export function registerBrief(on: On) {
   // Matched (any session) so it does not collide with the kit's other session.start hooks.
@@ -180,7 +200,7 @@ export function registerBrief(on: On) {
     const r = await next(e)
     try {
       await $.command.register({
-        name: 'shape',
+        name: COMMAND,
         description: 'Shape a long prompt into a brief: The job, Why, Guardrails, Done means.',
         argumentHint: '[text]',
       }).catch(() => undefined) // another plugin may own the name already: never take the session down
@@ -201,7 +221,7 @@ export function registerBrief(on: On) {
     if (isManual(ID) || !isLoose(text)) return next(e)
     let answer = ''
     try {
-      answer = await $.ui.ask(OFFER, { options: ['Yes', 'No'], header: 'Brief' })
+      answer = await $.ui.ask(OFFER, { options: ['Yes', 'No'], header: TITLE })
     } catch {
       answer = ''
     }
@@ -210,14 +230,14 @@ export function registerBrief(on: On) {
     return { drop: HOLD }
   })
 
-  on('command.run', { command: 'shape' }, async ($, e) => {
+  on('command.run', { command: COMMAND }, async ($, e) => {
     if (!isOn(ID)) return { text: OFF_LINE }
     const text = e.args.trim()
     if (!text) {
       await update($, ARMED, () => true)
-      return { text: 'Brief: the next prompt you send will be shaped first.' }
+      return { text: `${TITLE}: the next prompt you send will be structured first.` }
     }
     $.clock.after(0, () => void shape($, text))
-    return { text: 'Brief: shaping it. It will be in the prompt box to check and send.' }
+    return { text: `${TITLE}: structuring it. It will be in the prompt box to check and send.` }
   })
 }

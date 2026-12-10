@@ -7,7 +7,7 @@ import { cleanBrief, COMMAND, isLoose, OFFER, parseGaps } from './brief'
 const HOME = '/home/t'
 const SWITCHES = `${HOME}/.claude/mods/switches.json`
 const USAGE = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
-const LONG = Array.from({ length: 140 }, (_, i) => `word${i}`).join(' ')
+const LONG = Array.from({ length: 170 }, (_, i) => `word${i}`).join(' ')
 const BRIEF = 'The job: build the page.\nWhy: launch.\nGuardrails: no new deps.\nDone means: tests pass.'
 const PRESENT = { isFullscreen: false, columns: 100 }
 
@@ -121,7 +121,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(w.filled).toEqual([LONG])
     })
 
-    test('manual: no offer; /shape alone shapes the next prompt, then disarms', async ($, on) => {
+    test('manual: no offer; /structure alone structures the next prompt, then disarms', async ($, on) => {
       const w = world(on, { switches: { 'brief:mode': 'manual' } })
       await start($)
       await send($, LONG)
@@ -136,7 +136,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(w.submitted).toEqual([LONG, 'after'])
     })
 
-    test('/shape <text> shapes that text', async ($, on) => {
+    test('/structure <text> structures that text', async ($, on) => {
       const w = world(on)
       await start($)
       await $.command.run({ command: COMMAND, args: 'make the thing', origin: { kind: 'composer' }, presentation: PRESENT } as never)
@@ -151,7 +151,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(w.asked).toEqual([])
       expect(w.submitted).toEqual([LONG])
       const c = await $.command.run({ command: COMMAND, args: 'x', origin: { kind: 'composer' }, presentation: PRESENT } as never)
-      expect(c.text).toBe('Brief is off. Turn it on in the Mods tab.')
+      expect(c.text).toBe('Refine is off. Turn it on in the Mods tab.')
     })
   })
 }

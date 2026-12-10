@@ -44,13 +44,30 @@ export const MARK_MID_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAA
 
 /** SVG source for the mark, the same on light and dark. Use with <Svg source=... alt="b." />. */
 export function markSvg(size = 14): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}" viewBox="0 0 40 40"><image href="${MARK_MID_PNG}" xlink:href="${MARK_MID_PNG}" width="40" height="40"/></svg>`
+  // Drawn at the PNG's own 80px and shown smaller by the Svg element's width: an svg declared at 12px was
+  // rasterised at 12px first and looked grainy (Miggy 2026-12-10).
+  void size
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="80" height="80" viewBox="0 0 40 40"><image href="${MARK_MID_PNG}" xlink:href="${MARK_MID_PNG}" width="40" height="40"/></svg>`
 }
 
 /** A 2px hairline progress track with a silver fill, as SVG. frac in [0,1]. */
 export function hairlineSvg(width: number, frac: number): string {
   const w = Math.max(0, Math.min(1, frac)) * width
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="2" viewBox="0 0 ${width} 2">${SCHEME_STYLE}<rect width="${width}" height="2" rx="1" fill="${TRACK}"/><rect class="a" width="${w.toFixed(1)}" height="2" rx="1"/></svg>`
+}
+
+/** Apple-style switch (Miggy 2026-12-10: "like in Apple settings ... you turn a switch, and it says green").
+ *  Green track with the knob right when on; a grey track, knob left, when off. */
+export const SWITCH_ON = '#34C759'
+export function switchSvg(on: boolean): string {
+  const track = on ? SWITCH_ON : 'rgba(128,128,128,0.35)'
+  const cx = on ? 21 : 9
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="18" viewBox="0 0 30 18"><rect x="0" y="0" width="30" height="18" rx="9" fill="${track}"/><circle cx="${cx}" cy="9" r="7" fill="#FFFFFF"/></svg>`
+}
+
+/** A 1px divider, wide enough for any pane; its Box clips it to the pane's width. */
+export function dividerSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1" viewBox="0 0 2000 1"><rect width="2000" height="1" fill="${TRACK}"/></svg>`
 }
 
 /** A slider: a 2px track filled to frac, with a round knob at the fill's end. */

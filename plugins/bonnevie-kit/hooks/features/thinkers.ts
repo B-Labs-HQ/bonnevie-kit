@@ -116,3 +116,31 @@ export function autoNote(): string {
     `Do not pick the same lens out of habit: choose for this message. ${RULES}\n${list}]`
   )
 }
+
+// ---- spotting a problem worth a thinker (Miggy 2026-12-10) ----------------------------------------------------------
+// "if you detect a problem we're working through, it should auto-suggest... It shouldn't be super sensitive."
+// So: at least 15 words of the person's own, and two separate signals (a question, a problem, a decision, a risk...).
+
+const CUES: Record<string, RegExp> = {
+  popper: /\b(bug|broken|error|fails?|failing|crash\w*|not working|doesn'?t work|isn'?t working|stopped working|why (is|does|did)|wrong)\b/i,
+  munger: /\b(should (we|i)|which (one|is better)|vs\.?|versus|decide|decision|trade-?offs?|worth it|best way|or should)\b/i,
+  taleb: /\b(risk\w*|safe(ly|r)?|worst case|lose|break (prod|users)|downside|irreversible)\b/i,
+  feynman: /\b(explain|understand|how does|what does .{1,30} mean|confus\w*|makes? no sense)\b/i,
+  bayes: /\b(likely|odds|chance|probab\w*|how often|estimate)\b/i,
+  aristotle: /\b(from scratch|redesign|rethink|architecture|approach|plan|strategy)\b/i,
+  suntzu: /\b(competitor\w*|client\w*|negotiat\w*|pitch|counter-?offer|their (move|side))\b/i,
+  socrates: /\b(assum\w*|is it true|are we sure|really need|wdyt|what do you think)\b/i,
+}
+
+/** Thinkers that fit `text`, best first, when it reads as a real problem; [] for anything else. */
+export function suggestFor(text: string): Thinker[] {
+  const words = text.trim().split(/\s+/).filter(Boolean).length
+  if (words < 15) return []
+  const hits = THINKERS.filter(t => CUES[t.id]?.test(text))
+  const signals = hits.length + (/\?/.test(text) ? 1 : 0)
+  if (signals < 2 || hits.length === 0) return []
+  return hits
+}
+
+/** About how many tokens a thinker's note adds to the message it rides with (4 characters a token). */
+export const noteTokens = (t: Thinker) => Math.round(pinnedNote(t, true).length / 4)

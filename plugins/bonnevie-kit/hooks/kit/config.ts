@@ -61,7 +61,11 @@ export const switches = () => cached
 
 const feature = (id: FeatureId) => FEATURES.find(f => f.id === id)
 
-export const isOn = (id: FeatureId) => cached[id] !== false
+/** Absent means the feature's default: on, unless it is marked offByDefault (Miggy's defaults, 2026-12-10). */
+export function isOn(id: FeatureId) {
+  const v = cached[id]
+  return v === undefined ? !feature(id)?.offByDefault : v !== false
+}
 export const isManual = (id: FeatureId) => cached[`${id}:mode`] === 'manual'
 export function isHidden(id: FeatureId) {
   const v = cached[`${id}:hidden`]
@@ -81,8 +85,10 @@ export async function flip($: EngineInterface, id: FeatureId, kind: 'on' | 'hidd
   await refreshSwitches($)
   const next = { ...cached }
   if (kind === 'on') {
-    if (isOn(id)) next[id] = false
-    else delete next[id]
+    // Only a choice that differs from the default is stored.
+    const want = !isOn(id)
+    if (want === !feature(id)?.offByDefault) delete next[id]
+    else next[id] = want
   } else if (kind === 'hidden') {
     next[`${id}:hidden`] = !isHidden(id)
   } else {

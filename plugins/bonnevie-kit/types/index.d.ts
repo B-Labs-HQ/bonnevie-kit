@@ -20,6 +20,8 @@ declare module 'claude-code' {
       tasksSummoned: boolean
       tasksOpen: boolean
       briefSliding: boolean
+      modsHelp: string
+      modsOpen: string
       /** The hub has opened by itself on a plan once in this chat. */
       tasksAutoOpened: boolean
       // --- helpers ---
@@ -29,7 +31,7 @@ declare module 'claude-code' {
         description: string
         type: string
         model: string
-        status: 'running' | 'done' | 'failed'
+        status: 'running' | 'done' | 'failed' | 'stopped'
         startedAt: number
         durationMs: number
         tokens: number
@@ -39,6 +41,7 @@ declare module 'claude-code' {
       }[]>
       /** A clock ($.clock ms) live cards redraw from while one runs. */
       helpersNow: number
+      helpersBoss: boolean
       // --- think ---
       /** How this chat reasons: 'off', 'auto', or a thinker's id ('socrates', 'munger', ...). */
       thinkMode: string
@@ -81,6 +84,9 @@ declare module 'claude-code' {
         text: string
         error: string
       } | null
+      // --- polish (part of Refine, the brief feature) ---
+      /** The wording Polish last put in the reply box: sending it as is is not checked again. */
+      polishLastFill: string
       // --- brief ---
       /** `/brief` alone was run: the next prompt sent in this chat is shaped, then this clears. */
       briefArmed: boolean

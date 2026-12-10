@@ -1,8 +1,10 @@
 {
   "name": "bonnevie-kit",
-  "version": "0.1.8",
-  "description": "BonnevieLabs™ Kit for Claude Code: tasks, subagent cards, a thinking lens, handoffs, briefs, rules, phone pings, a cache clock and screen-share masking, in one pane that blends into Claude.",
-  "author": { "name": "BonnevieLabs™" },
+  "version": "1.0.0",
+  "description": "BonnevieLabs™ Kit for Claude Code: a live to-do line, a pixel office for your subagents, a prompt cache clock, handoffs, prompt polish, lessons, phone alerts and screen-share masking, in one pane that looks like part of Claude Code.",
+  "author": {
+    "name": "BonnevieLabs™"
+  },
   "types": "./types/index.d.ts",
   "userConfig": {
     "pingBotToken": {
@@ -20,5 +22,22 @@
       "required": false,
       "default": ""
     }
-  }
+  },
+  "network": {
+    "hosts": [
+      "api.telegram.org",
+      "raw.githubusercontent.com"
+    ]
+  },
+  "homepage": "https://github.com/JMB-Labs/bonnevie-kit",
+  "repository": "https://github.com/JMB-Labs/bonnevie-kit",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "plugin",
+    "mods",
+    "subagents",
+    "productivity",
+    "prompt-cache"
+  ]
 }

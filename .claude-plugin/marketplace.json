@@ -1,7 +1,17 @@
 {
   "name": "bonnevielabs",
-  "owner": { "name": "BonnevieLabs™" },
+  "owner": {
+    "name": "BonnevieLabs™"
+  },
+  "metadata": {
+    "description": "BonnevieLabs™ plugins for Claude Code: the BonnevieLabs™ Kit and community mods."
+  },
   "plugins": [
-    { "name": "bonnevie-kit", "source": "./plugins/bonnevie-kit", "version": "0.1.8", "description": "BonnevieLabs™ Kit for Claude Code: everything in one pane that blends into Claude." }
+    {
+      "name": "bonnevie-kit",
+      "source": "./plugins/bonnevie-kit",
+      "version": "1.0.0",
+      "description": "BonnevieLabs™ Kit for Claude Code: a live to-do line, a pixel office for your subagents, a cache clock, handoffs, prompt polish and more, in one pane that looks like part of Claude Code."
+    }
   ]
 }

@@ -1,52 +1,25 @@
 # BonnevieLabs™ Kit for Claude Code
 
-Everything that makes Claude Code nicer to work in, in one plugin and one pane that blends into Claude.
+One plugin that makes Claude Code easier to work in: a live to-do line, a pixel office for your subagents, a prompt
+cache clock, handoffs, lessons Claude keeps, phone alerts and screen-share masking, in one pane that looks like part of
+Claude Code. Type `/kit` to open it.
 
-| Feature | What it does for you | Command |
+| Feature | What it does | Command |
 |---|---|---|
-| Tasks | Claude's to-do list as a progress line above the prompt and a Tasks tab | `/todo` |
-| Helpers | Live cards for subagents: what each is doing, its steps and its cost | `/helpers` |
-| Think | Picks one thinking lens (Socrates, Munger, Popper...) for real questions | `/think` |
-| Handoff | Near the context limit, writes a handoff and moves the work to a fresh chat | `/refresh` |
-| Brief | Turns a long, messy prompt into a clear brief before it is sent | `/shape` |
-| Rules | When you correct Claude, saves the fix as a rule it keeps | `/rules` |
-| Ping | Pings your phone on Telegram when a long job finishes | `/ping` |
-| Cache Clock | Counts down until the chat's cache goes cold; Keep warm and Auto keep it warm, show each ping's cost as a share of going cold, and stop before keeping warm costs more | `/cacheclock`, `/keepwarm` |
-| Screen Share | Covers emails, phone numbers, amounts and names while you record | `/screenshare` |
-| Updates | Keeps the kit current (asks first, or installs by itself) and says what's new | `/kitupdate` |
+| Tasks | Claude's to-do list as a live progress line and a Tasks tab | `/todo` |
+| Helpers | Your subagents in a pixel office, with what each is doing, a progress bar, time and cost | `/helpers` |
+| Refine | Turns long, messy prompts into a clear brief; can polish short ones (off by default) | `/structure`, `/polish` |
+| Handoff | Near the context limit, writes a handoff and carries on in a fresh chat | `/refresh` |
+| Lessons | Saves your corrections as rules Claude keeps, if you say yes | `/rules` |
+| Cache Clock | Counts down until the prompt cache goes cold; can keep it warm | `/cacheclock`, `/keepwarm` |
+| Think | One thinking lens for real questions (off by default) | `/think` |
+| Phone Alerts | Telegram pings when a job finishes (off by default) | `/ping` |
+| Screen Share | Covers emails, numbers, amounts and names on screen | `/screenshare` |
+| Updates | Keeps the kit current and says what's new | `/kitupdate` |
 
-`/kit` opens the BonnevieLabs pane: **Tasks · Helpers · Mods**. In Mods you turn each feature on or off, show or hide it, and set it to **Auto** (it acts by itself) or **Manual** (only when you run its command). Settings apply in every chat.
+Install, settings, privacy and credits: https://github.com/JMB-Labs/bonnevie-kit
 
-## Install
-
-You need Claude Code 2.1.287 or newer (`claude --version`, update with `claude update`).
-
-```bash
-claude plugin marketplace add JMB-Labs/bonnevie-kit
-```
-
-```bash
-claude plugin install bonnevie-kit@bonnevielabs
-```
-
-Then start a new chat. Or drop `INSTALL.md` into any Claude Code chat and say "install this for me".
-
-## Update
-
-The kit does not update itself. To get a new version, run these two, then start a new chat:
-
-```bash
-claude plugin marketplace update bonnevielabs
-```
-
-```bash
-claude plugin update bonnevie-kit@bonnevielabs
-```
-
-Or type `/plugin` in a chat, open Marketplaces, pick `bonnevielabs` and turn on auto-update: Claude Code then fetches new versions when it starts.
-
-## Credits
-
-Made by BonnevieLabs™. Several ideas (a task bar, a cache clock, handoffs, prompt shaping, rules from corrections, screen-share masking, a mods switchboard) were inspired by Ben AI's Claude Code mods. This kit is our own code, written from scratch.
+The Helpers office uses the art of [Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents) by Pablo De Lucca
+(MIT), with characters based on [JIK-A-4's MetroCity](https://jik-a-4.itch.io/metrocity-free-topdown-character-pack).
 
 MIT licence. See `LICENSE`.

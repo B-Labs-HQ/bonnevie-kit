@@ -23,6 +23,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput, ModelForkResult, ModelUsage, RenderElement } from 'claude-code'
 import type { On } from '../kit/on'
+import { tokensOf } from '../kit/tokens'
 import { choice, claudeDir, flip, isHidden, isOn } from '../kit/config'
 import { CACHE_KEEPWARM } from '../kit/features'
 import { bandLine, kTokens, startHandoff } from './handoff'
@@ -267,7 +268,7 @@ function toast($: EngineInterface, text: string) {
   }
 }
 
-type PingResult = { touched: boolean; rewrote: boolean; write: number; why: string; spent: number }
+type PingResult = { touched: boolean; rewrote: boolean; write: number; why: string; spent: number; raw: number }
 
 /** One ping: re-reads the chat from the cache, which starts the cache's lifetime again. */
 async function sendPing($: EngineInterface): Promise<PingResult> {
@@ -301,7 +302,7 @@ async function sendPing($: EngineInterface): Promise<PingResult> {
     if (last) await update($, LAST, () => ({ at: Math.max(last.at, start), tokens: last.tokens }))
     await tick($)
   }
-  return { touched, rewrote: touched && write > read_, write, why, spent }
+  return { touched, rewrote: touched && write > read_, write, why, spent, raw: tokensOf(usage) }
 }
 
 async function stopWarm($: EngineInterface, why = '') {
@@ -334,9 +335,12 @@ async function warmOnce($: EngineInterface): Promise<string> {
   if (r.rewrote) return `The cache had already gone cold: that re-wrote ${kTokens(r.write)}. It is warm again now.`
   const ttl = await read($, TTL)
   const tokens = (await read($, LAST))?.tokens ?? 0
+  // Led by the saving, since saving is the point; the tokens follow, at the cheap cache rate (Miggy 2026-12-10:
+  // "uses tokens... That's misleading... its whole purpose is to keep costs down").
+  const cached = r.raw > 0 ? `${kTokens(r.raw)} cached tokens at the cheap rate` : ''
   return tokens && r.spent
-    ? `Kept warm: saved ${pct(Math.max(0, 1 - r.spent / coldTokens(tokens, ttl)))} against going cold. Warm for another ${minutes(ttl)}.`
-    : `Kept warm for another ${minutes(ttl)}.`
+    ? `Kept warm: ${pct(Math.max(0, 1 - r.spent / coldTokens(tokens, ttl)))} cheaper than going cold${cached ? ` (${cached})` : ''}. Warm for another ${minutes(ttl)}.`
+    : `Kept warm for another ${minutes(ttl)}${cached ? ` (${cached})` : ''}.`
 }
 
 async function startAuto($: EngineInterface): Promise<string> {

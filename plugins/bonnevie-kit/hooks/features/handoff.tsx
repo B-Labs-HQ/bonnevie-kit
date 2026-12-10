@@ -12,6 +12,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput, RenderElement } from 'claude-code'
 import type { On } from '../kit/on'
+import { spentLine, tokensOf } from '../kit/tokens'
 import { choice, claudeDir, isHidden, isManual, isOn } from '../kit/config'
 import { HANDOFF_AFTER } from '../kit/features'
 import { ACCENT_TEXT, INK, MUTED, hairlineSvg, hairlineText, markSvg } from '../kit/brand'
@@ -222,6 +223,10 @@ async function runHandoff($: EngineInterface): Promise<HandoffResult> {
   let via = 'fork'
   let failure = ''
   const fork = await $.model.fork({ prompt: ask }).catch(err => ({ isAnswered: false as const, reason: String(err) }))
+  // What the handoff's model call used, shown after it is written (Miggy 2026-12-10).
+  let used = 0
+  let usedModel = await $.session.model().catch(() => 'sonnet')
+  if (fork.isAnswered) used += tokensOf(fork.usage)
   if (fork.isAnswered && fork.text.trim()) {
     text = fork.text.trim()
   } else {
@@ -237,6 +242,10 @@ async function runHandoff($: EngineInterface): Promise<HandoffResult> {
           maxTokens: 4000,
         })
         .catch(err => ({ isAnswered: false as const, reason: String(err) }))
+      if (done.isAnswered) {
+        used += tokensOf(done.usage)
+        usedModel = model
+      }
       if (done.isAnswered && done.text.trim()) text = done.text.trim()
       else failure = 'reason' in done ? String(done.reason) : 'no reply'
     }
@@ -267,6 +276,8 @@ async function runHandoff($: EngineInterface): Promise<HandoffResult> {
   const { tokens } = await read($, CONTEXT)
   run = { step: 'ready', path, words, text: body, error: '' }
   await setRun($, run)
+  const spent = spentLine('Handoff', used, [usedModel])
+  if (spent) $.ui.toast(spent)
   await appendLog($, dir, `${readable(at)} | ${sessionId} | ready | ${path} | ${words} words | ${kTokens(tokens)} context | via ${via}`)
   return { ok: true, path, words }
 }
@@ -302,11 +313,26 @@ export function newChatLink(prompt: string, folder: string) {
   return `claude://code/new?q=${encodeURIComponent(prompt)}${folder ? `&folder=${encodeURIComponent(folder)}` : ''}&source=bonnevie-kit`
 }
 
-function linkOpenerFor(home: string, url: string): string[] {
+export function linkOpenerFor(home: string, url: string): string[] {
   // Windows: no cmd in between, which would cut the link at its first "&".
   if (/^[a-zA-Z]:\//.test(home) || home.includes('\\')) return ['rundll32', 'url.dll,FileProtocolHandler', url]
   if (home.startsWith('/Users/')) return ['open', url]
   return ['xdg-open', url]
+}
+
+/** Opens a claude:// link with the system's opener, only in the desktop app (in VS Code, on a phone or in the
+ *  terminal the link would open a chat somewhere the person is not looking). A Mac is told by its system folder,
+ *  not by where home is. Returns whether the opener ran. */
+export async function openAppLink($: EngineInterface, surface: string | undefined, url: string): Promise<boolean> {
+  if (surface !== 'desktop') return false
+  try {
+    const home = (await $.env.get('HOME').catch(() => undefined)) || (await $.env.get('USERPROFILE').catch(() => undefined)) || ''
+    let argv = linkOpenerFor(home, url)
+    if (argv[0] === 'xdg-open' && (await $.fs.exists('/System/Library/CoreServices').catch(() => false))) argv = ['open', url]
+    return (await $.process.run(argv, { timeoutMs: 10_000 })).exitCode === 0
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -326,11 +352,10 @@ async function newChat($: EngineInterface, surface: string | undefined) {
   }
   const prompt =
     text.length <= LINK_PROMPT_MAX ? text : `Continue the work from the handoff saved at ${run.path}. Read that file first, then carry on from its next step.`
-  const home = (await $.env.get('HOME').catch(() => undefined)) ?? (await $.env.get('USERPROFILE').catch(() => undefined)) ?? ''
   const folder = await $.session.cwd().catch(() => '')
   let opened = false
   try {
-    opened = (await $.process.run(linkOpenerFor(home, newChatLink(prompt, folder)), { timeoutMs: 10_000 })).exitCode === 0
+    opened = await openAppLink($, surface, newChatLink(prompt, folder))
   } catch {
     opened = false
   }
@@ -505,7 +530,7 @@ async function drawHandoff($: EngineInterface, e: { surface: string; props: { is
     detail: `· ${kTokens(ctx.tokens)}`,
     buttons: [
       { key: 'handoff-refresh', label: 'Refresh', onPress: () => startHandoff($) },
-      { key: 'handoff-hide', label: 'Hide', onPress: () => update($, HIDDEN_AT, () => Math.max(1, ctx.tokens)) },
+      // No Hide here: whether Handoff shows is the Mods switch alone (Miggy 2026-12-10: the band's Hide fought it).
     ],
   })
 }

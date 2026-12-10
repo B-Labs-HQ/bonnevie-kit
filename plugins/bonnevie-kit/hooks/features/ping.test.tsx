@@ -9,7 +9,7 @@ const SAVED = { 'ping:telegram': { token: TOKEN, chatId: '4242' } }
 
 // The engine stand-ins every test needs; returns the Bot API calls made and the store.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function engine(on: any, opts: { sw?: { json?: string }; store?: Record<string, unknown>; updates?: unknown[]; badToken?: boolean } = {}) {
+function engine(on: any, opts: { sw?: { json?: string }; store?: Record<string, unknown>; updates?: unknown[]; badToken?: boolean; asSaved?: boolean } = {}) {
   const calls: Call[] = []
   const store: Record<string, unknown> = { ...(opts.store ?? SAVED) }
   const sw = opts.sw ?? {}
@@ -19,10 +19,20 @@ function engine(on: any, opts: { sw?: { json?: string }; store?: Record<string, 
   on('env.get', async (_: unknown, e: { name: string }) => ({ value: e.name === 'HOME' ? '/Users/test' : undefined }) as never)
   // The shared switch file (kit/config.ts); sw.json is what it holds, undefined = no file.
   const SW = '/Users/test/.claude/mods/switches.json'
+  // ping starts off (Miggy 2026-12-10); these tests turn it on unless they set it themselves.
+  {
+    const j = sw.json ? (JSON.parse(sw.json) as Record<string, unknown>) : {}
+    if (!('ping' in j) && !opts.asSaved) j['ping'] = true
+    sw.json = JSON.stringify(j)
+  }
   on('fs.exists', async (_: unknown, e: { path: string }) => ({ value: e.path === SW && sw.json !== undefined }) as never)
   on('fs.read', async (_: unknown, e: { path: string }) => {
     if (e.path !== SW || sw.json === undefined) throw new Error(`ENOENT ${e.path}`)
     return { value: sw.json } as never
+  })
+  on('fs.write', async (_: unknown, e: { path: string; text: string }) => {
+    if (e.path === SW) sw.json = e.text
+    return { value: undefined } as never
   })
   on('config.list', async () => ({ value: [] }) as never)
   on('session.id', async () => ({ value: 'sid' }) as never)
@@ -54,7 +64,7 @@ function engine(on: any, opts: { sw?: { json?: string }; store?: Record<string, 
     const { Text } = $.ui.resolve(e)
     return <Text>REST</Text>
   })
-  return { calls, store }
+  return { calls, store, sw }
 }
 
 const sends = (calls: Call[]) => calls.filter(c => c.method === 'sendMessage')
@@ -64,6 +74,18 @@ const START = (surface: 'desktop' | 'terminal') => ({ cwd: '/Users/test/Projects
 const result = (r: unknown) => String((r as { result?: string }).result)
 const NOTIFY = 'mcp__bonnevie-kit__notify'
 const OFFER = 'mcp__bonnevie-kit__offer'
+
+test('upgrade: a set-up bot with no saved switch stays on', async ($, on) => {
+  const w = engine(on, { asSaved: true })
+  await $.session.start(START('desktop'))
+  expect(JSON.parse(String(w.sw.json))).toMatchObject({ ping: true })
+})
+
+test('fresh install with no bot: Phone Alerts stays off and nothing is saved', async ($, on) => {
+  const w = engine(on, { asSaved: true, store: {} })
+  await $.session.start(START('desktop'))
+  expect(JSON.parse(String(w.sw.json))).not.toHaveProperty('ping')
+})
 
 for (const surface of ['desktop', 'terminal'] as const) {
   test(`no consent, no ping: notify is refused and turn ends stay quiet (${surface})`, async ($, on) => {
@@ -160,10 +182,10 @@ for (const surface of ['desktop', 'terminal'] as const) {
     v = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props })
     expect(await v.find({ key: 'long-yes' }), 'no long-turn offer while off').toBeUndefined()
     await $.turn.complete({ answer: 'Built.', durationMs: 200_000, isAborted: false, turnId: 'o1', reason: 'answer' } as never)
-    expect(result(await $.tool.call({ tool: NOTIFY, text: 'hi' } as never))).toContain('Ping is off')
-    expect(result(await $.tool.call({ tool: OFFER, about: 'x' } as never))).toContain('Ping is off')
+    expect(result(await $.tool.call({ tool: NOTIFY, text: 'hi' } as never))).toContain('Phone Alerts is off')
+    expect(result(await $.tool.call({ tool: OFFER, about: 'x' } as never))).toContain('Phone Alerts is off')
     const r = (await $.command.run({ command: 'ping', args: 'test' } as never)) as { text?: string }
-    expect(r.text).toBe('Ping is off. Turn it on in the Mods tab.')
+    expect(r.text).toBe('Phone Alerts is off. Turn it on in the Mods tab.')
     expect(calls.length, 'nothing went to Telegram at all').toBe(0)
 
     sw.json = JSON.stringify({ ping: true })

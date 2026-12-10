@@ -9,6 +9,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput } from 'claude-code'
 import type { On } from '../kit/on'
+import { spentLine, tokensOf } from '../kit/tokens'
 import { INK, MUTED } from '../kit/brand'
 import { claudeDir, homeDir, isManual, isOn } from '../kit/config'
 import { FEATURES } from '../kit/features'
@@ -123,6 +124,9 @@ async function draftRule($: EngineInterface, correction: string) {
   const prompt = `${before ? `What the assistant last said (for context):\n${before}\n\n` : ''}The person's message:\n${correction.slice(0, 4000)}`
   const r = await $.model.complete({ model: MODEL, system: SYSTEM, prompt, maxTokens: 120, effort: 'low', timeoutMs: 30000 })
   if (!r.isAnswered) return
+  // Every check costs tokens, a rule or not: shown after each one (Miggy 2026-12-10).
+  const spent = spentLine('Lessons', tokensOf(r.usage), [MODEL])
+  if (spent) $.ui.toast(spent)
   const rule = cleanRule(r.text)
   if (!rule) return
   await update($, DRAFT, () => ({ rule }))

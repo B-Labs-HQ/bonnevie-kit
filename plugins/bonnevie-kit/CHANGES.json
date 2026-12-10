@@ -1,8 +1,9 @@
 [
-  { "version": "0.1.8", "line": "Updates: the kit keeps itself current and says what's new; one band above the prompt; Mods shows every option" },
-  { "version": "0.1.7", "line": "Cache Clock can keep the cache warm; handoff keeps the old chat" },
-  { "version": "0.1.6", "line": "Helpers cards get a mascot" },
-  { "version": "0.1.5", "line": "Brief asks every time at 120 words" },
-  { "version": "0.1.4", "line": "Brief offers only for long prompts" },
-  { "version": "0.1.3", "line": "Bigger b. mark, roomier cards, Open on start" }
+  {"version": "1.0.0", "line": "The official release: Helpers is a pixel office, Refine can polish short prompts, Mods folds out, and you can make and share your own mods"},
+  {"version": "0.1.8", "line": "Updates: the kit keeps itself current and says what's new; one band above the prompt; Mods shows every option"},
+  {"version": "0.1.7", "line": "Cache Clock can keep the cache warm; handoff keeps the old chat"},
+  {"version": "0.1.6", "line": "Helpers cards get a mascot"},
+  {"version": "0.1.5", "line": "Brief asks every time at 120 words"},
+  {"version": "0.1.4", "line": "Brief offers only for long prompts"},
+  {"version": "0.1.3", "line": "Bigger b. mark, roomier cards, Open on start"}
 ]

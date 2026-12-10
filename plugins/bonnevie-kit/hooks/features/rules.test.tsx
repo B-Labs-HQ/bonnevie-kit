@@ -35,6 +35,8 @@ function world(on: On, opts: { switches?: object; files?: Record<string, string>
   on('tool.register', (_, e) => ({ value: { tool: String((e as { name?: string }).name ?? '') } }) as never)
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('model.complete', (_, e) => {
+    // Polish (on by default) coaches short prompts too; it is not this file's subject.
+    if (String(e.system ?? '').startsWith('You are a writing coach')) return { value: { isAnswered: true, text: '{"ok":true}', usage: USAGE } }
     models.push(e.model)
     return { value: { isAnswered: true, text: opts.reply ?? RULE, usage: USAGE } }
   })
@@ -158,7 +160,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       await w.clock.settle()
       expect(w.models).toEqual([])
       const c = await $.command.run({ command: 'rules', args: '', origin: { kind: 'composer' }, presentation: PRESENT } as never)
-      expect(c.text).toBe('Rules is off. Turn it on in the Mods tab.')
+      expect(c.text).toBe('Lessons is off. Turn it on in the Mods tab.')
     })
   })
 }

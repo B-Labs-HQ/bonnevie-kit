@@ -207,16 +207,14 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await v.find({ type: 'Text', text: /· 170k/ }), '80% of 200k is 160k').toBeDefined()
   })
 
-  test(`Hide keeps the offer away for this chat (${surface})`, async ($, on) => {
+  test(`no Hide on the band: showing it is the Mods switch alone (${surface})`, async ($, on) => {
     engine(on)
     mock.clock(on, { now: 5_000_000 })
     await $.session.start(START(surface))
     await turn($, 't1')
-    let v = await band($, surface)
-    await v.press({ key: 'handoff-hide' })
-    await turn($, 't2')
-    v = await band($, surface)
-    expect(await v.find({ type: 'Text', text: /^Context$/ })).toBeUndefined()
+    const v = await band($, surface)
+    expect(await v.find({ type: 'Text', text: /^Context$/ })).toBeDefined()
+    expect(await v.find({ key: 'handoff-hide' })).toBeUndefined()
   })
 
   test(`off: no offer, /refresh and the tool say it is off (${surface})`, async ($, on) => {

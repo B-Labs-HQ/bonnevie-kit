@@ -3,7 +3,7 @@
 // may import from here. Rules: docs/DESIGN.md ("The look").
 import { atom, update } from 'claude-code'
 import type { ElementTable, EngineInterface, RenderInput, RenderSurface } from 'claude-code'
-import { ACCENT_TEXT, CHIP_BG, GLASS_BG, GLASS_EDGE, pad, INK, MUTED, TRACK, ACCENT_DRAWN, hairlineSvg, hairlineText, markSvg } from './brand'
+import { ACCENT_TEXT, CHIP_BG, GLASS_BG, GLASS_EDGE, INK, MUTED, TRACK, ACCENT_DRAWN, hairlineSvg, hairlineText, markSvg } from './brand'
 
 /** The hub's one pane. */
 export const HUB_PANE = 'bonnevie'
@@ -100,10 +100,13 @@ export function segmented(
         const k = `${key}:${o.value}`
         if (o.value !== current) return <Button key={k} label={o.label} plain dimColor onPress={() => pick(o.value)} />
         // Desktop: a tint on the label itself, one text line tall (a Box border costs a row above and below).
+        // Desktop: the current option is the surface's own button (rounded, native). Box borders and
+        // backgrounds draw square and a border costs a text row above and below (Miggy: "still square").
+        if (ctx.isDesk) return <Button key={k} label={o.label} variant="secondary" onPress={() => pick(o.value)} />
         return (
           <Button key={k} label={o.label} plain onPress={() => pick(o.value)}>
-            <Text size="footnote" weight="medium" color={ACCENT_TEXT} {...(ctx.isDesk ? { backgroundColor: CHIP_BG } : {})}>
-              {ctx.isDesk ? pad(o.label) : o.label}
+            <Text size="footnote" weight="medium" color={ACCENT_TEXT}>
+              {o.label}
             </Text>
           </Button>
         )
@@ -148,7 +151,10 @@ export function emptyLine(ctx: Pick<TabCtx, 'els' | 'isDesk'>, text: string) {
 /** Small monochrome line icons (desktop). */
 export const ICON = {
   done: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 6.3l2.2 2.2 4.6-4.9" fill="none" stroke="#9C9A94" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  active: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.9"/></filter></defs><style>.as{stroke:${ACCENT_DRAWN}}</style><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-opacity=".6" stroke-width="1.6" filter="url(#g)"/><circle class="as" cx="6" cy="6" r="3.9" fill="none" stroke-width="1.3"/></svg>`,
+  // The step in progress spins: a faint ring with a silver arc going round (Miggy 2026-12-10: "a loading effect
+  // going around in circles"). Still for people who ask the system for less motion.
+  active: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><style>.as{stroke:${ACCENT_DRAWN}}.sp{transform-origin:6px 6px;animation:r 0.9s linear infinite}@keyframes r{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.sp{animation:none}}</style><circle class="as" cx="6" cy="6" r="4.2" fill="none" stroke-opacity=".25" stroke-width="1.4"/><circle class="as sp" cx="6" cy="6" r="4.2" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="8 30"/></svg>`,
+
   pending: `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.9" fill="none" stroke="${TRACK}" stroke-width="1.3"/></svg>`,
 } as const
 
@@ -211,3 +217,4 @@ export function fmtCost(usd: number) {
   if (usd > 0 && usd < 0.01) return '<$0.01'
   return `~$${usd.toFixed(2)}`
 }
+

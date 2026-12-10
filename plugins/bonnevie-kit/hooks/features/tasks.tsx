@@ -170,7 +170,7 @@ export async function renderTasksTab($: EngineInterface, ctx: TabCtx) {
     ctx,
     [
       header,
-      line,
+      // No progress line here: the ticks and "3 of 3" already say it (Miggy 2026-12-10). The widget keeps it.
       <Box flexDirection="column" gap={0} marginTop={ctx.isDesk ? 1 : 0}>
         {plan.steps.map((s, n) => stepRow(ctx, s, n))}
       </Box>,
@@ -295,10 +295,22 @@ export async function tasksBand($: EngineInterface, e: RenderInput<'AbovePrompt'
   if (!isOn(ID) || isHidden(ID) || e.props.hasSurvey) return null
   if (isManual(ID) && !(await read($, tasksSummoned))) return null
   const plan = await read($, tasksPlan)
-  if (!plan || !isUnfinished(plan)) return null
   const els = $.ui.resolve(e)
   const { Box, Button, Text } = els
   const desk = e.surface !== 'terminal'
+  // On and shown with no open plan: a quiet line saying it is ready, so an on switch always shows something
+  // (Miggy 2026-12-10: "it should show something because, you know, it's on").
+  if (!plan || !isUnfinished(plan))
+    return (
+      <Box key="tasks-band" flexDirection="row" alignItems="center" gap={1}>
+        <Text size="footnote" weight="medium" {...(desk ? { color: INK } : {})}>
+          Tasks
+        </Text>
+        <Text size="footnote" {...muted(desk)}>
+          · ready
+        </Text>
+      </Box>
+    )
   const done = doneCount(plan)
   const total = plan.steps.length
   const open = await read($, tasksOpen)
@@ -320,7 +332,7 @@ export async function tasksBand($: EngineInterface, e: RenderInput<'AbovePrompt'
 export async function tasksSteps($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
   if (!(await read($, tasksOpen)) || (await tasksBand($, e)) === null) return null
   const plan = await read($, tasksPlan)
-  if (!plan) return null
+  if (!plan || !isUnfinished(plan)) return null
   const els = $.ui.resolve(e)
   const { Box, Text } = els
   const desk = e.surface !== 'terminal'

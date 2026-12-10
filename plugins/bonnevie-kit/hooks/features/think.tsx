@@ -6,15 +6,22 @@
 // hold in a new chat or after a compaction, so switching thinkers mid-chat would do
 // nothing. A note rides with the next message and costs nothing when off.
 //
-// Switches (kit/config.ts): off = no note, no row, /think refuses. Manual = no
-// automatic lens; a pinned or one-message thinker picked with /think still applies.
+// Auto never adds a lens by itself (Miggy 2026-12-10: "I don't want it to run automatically on a prompt"). When a
+// prompt reads as a real problem (thinkers.ts, suggestFor: deliberately not sensitive) it asks first: "Use a thinker
+// for this problem?" with the best fit first, two more, and No. A pick rides with that message only; No sends it
+// as typed. At most one suggestion every few prompts.
+//
+// Switches (kit/config.ts): off = no note, no row, /think refuses. Manual = no suggestions; a pinned or
+// one-message thinker picked with /think still applies.
 import { atom, read, update } from 'claude-code'
 import type { ElementTable, EngineInterface, RenderInput } from 'claude-code'
 
 import { INK, MUTED } from '../kit/brand'
 import { isManual, isOn } from '../kit/config'
 import type { On } from '../kit/on'
-import { THINKERS, autoNote, byId, match, pinnedNote } from './thinkers'
+import { THINKERS, byId, match, noteTokens, pinnedNote, suggestFor } from './thinkers'
+import { ownText } from './polish'
+import { willStructure } from './brief'
 
 const ID = 'think'
 const OFF_TEXT = 'Think is off. Turn it on in the Mods tab.'
@@ -25,8 +32,11 @@ const mode = atom({ plugin: 'bonnevie-kit', key: 'thinkMode' } as const, 'auto')
 const once = atom({ plugin: 'bonnevie-kit', key: 'thinkOnce' } as const, '')
 const isPicking = atom({ plugin: 'bonnevie-kit', key: 'thinkIsPicking' } as const, false)
 
-/** Auto stays out of short messages ("yes", "do it", "push it"): no lens fits them. */
-const AUTO_MIN_WORDS = 8
+/** After a suggestion, this many prompts go by before the next one. */
+const QUIET_PROMPTS = 5
+let quiet = 0
+export const ASK = 'Use a thinker for this problem?'
+const NO = 'No thanks'
 /** A pinned thinker skips only the shortest replies. */
 const PIN_MIN_WORDS = 3
 const FALLBACK = 'auto'
@@ -59,7 +69,7 @@ function describe(m: string) {
   if (m === 'auto')
     return isManual(ID)
       ? 'Thinking lens: auto, but Think is set to Manual in the Mods tab, so no lens is added until you pick one with /think <name>.'
-      : 'Thinking lens: auto. Claude picks the thinker that fits each real question and says which.'
+      : 'Thinking lens: auto. When a message reads as a real problem, Think asks first which thinker to use.'
   const t = byId(m)
   return t ? `Thinking lens: ${t.name}, ${t.gist}. Applies to every message in this chat until you change it.` : 'Thinking lens set.'
 }
@@ -67,7 +77,7 @@ function describe(m: string) {
 const roster = () =>
   [
     '/think            open the picker',
-    '/think auto       Claude picks per question (the default)',
+    '/think auto       suggests a thinker on real problems (the default)',
     '/think off        no lens in this chat',
     ...THINKERS.map(t => `/think ${t.id.padEnd(10)} ${t.name}: ${t.gist}`),
     '/think <name> <question>   that thinker for one message only',
@@ -103,8 +113,27 @@ export function registerThink(on: On) {
       if (t) note = pinnedNote(t, true)
       await update($, once, () => '')
     } else if (m === 'auto') {
-      // Manual: no lens unless the person picked one with /think.
-      if (!isManual(ID) && words >= AUTO_MIN_WORDS) note = autoNote()
+      // Suggest, never apply by itself. Not on a prompt Structure offered on (one question at a time); Polish
+      // runs before this hook (register.tsx), so a prompt it holds never gets here.
+      if (quiet > 0) quiet -= 1
+      else if (!isManual(ID) && kind === 'composer' && !willStructure(e.text)) {
+        const fits = suggestFor(ownText(e.text))
+        if (fits.length) {
+          quiet = QUIET_PROMPTS
+          const options = [...fits.slice(0, 3).map(t => t.name), NO]
+          let answer = ''
+          try {
+            answer = await $.ui.ask(ASK, { options, header: 'Think' })
+          } catch {
+            answer = ''
+          }
+          const t = answer && answer !== NO ? match(answer) : undefined
+          if (t) {
+            note = pinnedNote(t, true)
+            $.ui.toast(`${t.name} adds about ${noteTokens(t)} tokens to this message.`)
+          }
+        }
+      }
     } else if (m !== 'off') {
       const t = byId(m)
       if (t && words >= PIN_MIN_WORDS) note = pinnedNote(t, false)

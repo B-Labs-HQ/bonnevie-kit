@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
-type World = { keepAutoOpen?: boolean; json?: string; opened: string[]; surface: 'desktop' | 'terminal'; agents: number }
+type World = { files?: Record<string, string>; written?: string[]; ran?: string[][]; keepAutoOpen?: boolean; json?: string; opened: string[]; surface: 'desktop' | 'terminal'; agents: number }
 
 const HOME = '/Users/test'
 const SW = `${HOME}/.claude/mods/switches.json`
@@ -13,12 +13,17 @@ function engine(on: Any, w: World) {
   on('command.register', async () => ({ value: undefined }) as never)
   on('tool.register', async () => ({ value: { tool: 'x' } }) as never)
   on('env.get', async (_: unknown, e: { name: string }) => ({ value: e.name === 'HOME' ? HOME : undefined }) as never)
-  on('fs.exists', async (_: unknown, e: { path: string }) => ({ value: e.path === SW && w.json !== undefined }) as never)
+  const files = w.files ?? {}
+  on('fs.exists', async (_: unknown, e: { path: string }) => ({ value: e.path in files || (e.path === SW && w.json !== undefined) }) as never)
   on('fs.read', async (_: unknown, e: { path: string }) => {
+    if (e.path in files) return { value: files[e.path] } as never
     if (e.path === SW && w.json !== undefined) return { value: w.json } as never
     throw new Error(`ENOENT ${e.path}`)
   })
-  on('fs.write', async () => ({ value: undefined }) as never)
+  on('fs.write', async (_: unknown, e: { path: string }) => {
+    w.written?.push(e.path)
+    return { value: undefined } as never
+  })
   on('session.id', async () => ({ value: 'sid1' }) as never)
   on('session.surfaces', async () => ({ value: [w.surface] }) as never)
   on('ui.open', async (_: unknown, e: { id: string }) => {
@@ -63,7 +68,7 @@ const mountPane = ($: Any, surface: 'desktop' | 'terminal') =>
   $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'Pane', requestId: 'bonnevie', props: PANE })
 
 for (const surface of ['desktop', 'terminal'] as const) {
-  test(`a subagent becomes a live card, logs steps, then finishes with totals (${surface})`, async ($, on) => {
+  test(`a subagent sits at a desk, logs steps, then finishes with totals (${surface})`, async ($, on) => {
     const w: World = { opened: [], surface, agents: 0 }
     engine(on, w)
     const clock = mock.clock(on, { now: 10_000 })
@@ -81,25 +86,25 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await clock.advance(5_000)
 
     let pane = await mountPane($, surface)
-    expect(await pane.find({ type: 'Text', text: 'Running · 1' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: 'Find the config' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: 'Read config.ts' }), 'only the last 3 steps').toBeUndefined()
-    expect(await pane.find({ type: 'Text', text: 'Listed **/*.ts' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '4 steps' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: /Explore · Sonnet 4\.5/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /Find the config/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /· Listed \*\*\/\*\.ts$/ }), 'what it is doing now').toBeDefined()
+    expect(await pane.find({ type: 'Text', text: 'Read config.ts' }), 'only the latest step').toBeUndefined()
+    expect(await pane.find({ type: 'Text', text: /1 working/ })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: '0:05' }), 'elapsed ticks').toBeDefined()
-    expect(await alts(pane), 'the star works, on desktop only').toEqual(surface === 'desktop' ? ['b.', 'Working', expect.anything()] : [])
+    const live = await alts(pane)
+    if (surface === 'desktop') {
+      expect(live.filter((a: string) => /^The office/.test(a)), 'the office').toEqual(['The office: 1 working, 5 in the lounge'])
+    } else expect(live.filter((a: string) => /^The office/.test(a)), 'no picture on the terminal').toEqual([])
     await pane.unmount()
 
     // The foreground Agent call ends with the subagent's totals.
     await $.tool.call({ tool: 'Agent', tool_use_id: 'call1', description: 'Find the config', prompt: 'go' } as never)
     pane = await mountPane($, surface)
-    expect(await pane.find({ type: 'Text', text: 'Finished · 1' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '1 subagent' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: /Tokens 34k · Time 1:05/ })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: /Cost ~\$0\.12/ })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: 'Done · 4 steps' })).toBeDefined()
-    expect(await alts(pane), 'done: the star rests').toEqual(surface === 'desktop' ? ['b.', 'Done'] : [])
+    expect(await pane.find({ type: 'Text', text: '1 done' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /34k tokens · 1:05/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /~\$0\.12/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: / · 4 steps$/ })).toBeDefined()
+    if (surface === 'desktop') expect((await alts(pane)).filter((a: string) => /^The office/.test(a))).toEqual(['The office: 0 working, 6 in the lounge'])
   })
 
   test(`a failed background subagent says "Failed · N steps"; one auto-open per turn (${surface})`, async ($, on) => {
@@ -115,9 +120,25 @@ for (const surface of ['desktop', 'terminal'] as const) {
     await $.turn.complete({ answer: '', durationMs: 10, isAborted: false, turnId: 'x', agentId: 'a2', reason: 'error' } as never)
     await $.command.run({ command: 'helpers', args: '' } as never)
     const pane = await mountPane($, surface)
-    expect(await pane.find({ type: 'Text', text: 'Failed · 1 step' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: 'Running · 1' })).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '2 subagents' })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: / · Failed · 1 step$/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '1 working · 1 done' })).toBeDefined()
+  })
+
+  test(`a helper still working when the chat restarts shows as stopped, not working forever (${surface})`, async ($, on) => {
+    const w: World = { opened: [], surface, agents: 0 }
+    engine(on, w)
+    mock.clock(on, { now: 1_000 })
+    await $.session.start(START(surface))
+    await $.turn.start({ text: 'go', turnId: 't1' } as never)
+    await $.agent.spawn(SPAWN('Long one', 'c1'))
+    await $.tool.call({ tool: 'Read', file_path: 'a.ts', agentId: 'a1' } as never)
+    // The chat closes and opens again; the helper never reported.
+    await $.session.start(START(surface))
+    await $.command.run({ command: 'helpers', args: '' } as never)
+    const pane = await mountPane($, surface)
+    expect(await pane.find({ type: 'Text', text: / · Stopped · 1 step$/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /^Running/ })).toBeUndefined()
+    if (surface === 'desktop') expect((await alts(pane)).filter((a: string) => /^The office/.test(a))).toEqual(['The office: 0 working, 6 in the lounge'])
   })
 
   test(`off: no cards, no auto-open, /helpers says off (${surface})`, async ($, on) => {
@@ -163,5 +184,69 @@ test('no subagents yet: one grey line', async ($, on) => {
   await $.session.start(START('desktop'))
   await $.command.run({ command: 'helpers', args: '' } as never)
   const pane = await mountPane($, 'desktop')
-  expect(await pane.find({ type: 'Text', text: 'No helpers yet.' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: 'No helpers yet. The crew is in the lounge.' })).toBeDefined()
+})
+
+test('the office: working helpers at the first desks, each with its own character name in the list', async ($, on) => {
+  const w: World = { opened: [], surface: 'desktop', agents: 0 }
+  engine(on, w)
+  mock.clock(on, { now: 10_000 })
+  await $.session.start(START('desktop'))
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await $.agent.spawn(SPAWN('Find the config', 'c1'))
+  await $.agent.spawn(SPAWN('Write the tests', 'c2'))
+  await $.tool.call({ tool: 'Read', file_path: '/w/src/config.ts', agentId: 'a1' } as never)
+  await $.tool.call({ tool: 'Agent', tool_use_id: 'c1', description: 'Find the config', prompt: 'go' } as never)
+  const pane = await mountPane($, 'desktop')
+  const office = (await pane.findAll({ type: 'Svg' })).find((n: Any) => /^The office/.test(n.props?.alt))
+  expect(office.props.alt).toBe('The office: 1 working, 5 in the lounge')
+  expect(office.props.width, 'no width: it fills the pane').toBeUndefined()
+  expect(office.props.source).toMatch(/class="fa"|Thinking|class="ra"|<svg/)
+  const texts = (await pane.findAll({ type: 'Text' })).map((n: Any) => JSON.stringify(n))
+  const iWrite = texts.findIndex((t: string) => t.includes('Write the tests'))
+  const iFind = texts.findIndex((t: string) => t.includes('Find the config'))
+  expect(iWrite, 'working first').toBeGreaterThan(-1)
+  expect(iWrite).toBeLessThan(iFind)
+})
+
+test('office.json: a draft shows as a preview, a broken file changes nothing', async ($, on) => {
+  const w: World = {
+    opened: [],
+    surface: 'desktop',
+    agents: 0,
+    files: {
+      [`${HOME}/.claude/mods/office/office.draft.json`]: JSON.stringify({ wall: { color: '#112233' }, graffiti: false }),
+      [`${HOME}/.claude/mods/office/office.json`]: '{ broken',
+    },
+  }
+  engine(on, w)
+  mock.clock(on, { now: 50_000 })
+  await $.session.start(START('desktop'))
+  await $.command.run({ command: 'helpers', args: '' } as never)
+  const pane = await mountPane($, 'desktop')
+  expect(await pane.find({ type: 'Text', text: 'Preview of your office draft' })).toBeDefined()
+  const office = (await pane.findAll({ type: 'Svg' })).find((n: Any) => /^The office/.test(n.props?.alt))
+  expect(office.props.source).toMatch(/fill="#112233"/)
+  expect(office.props.source).not.toMatch(/id="bl-b"/)
+})
+
+test('Design your office: writes the guide and the cast, then opens a new chat in that folder', async ($, on) => {
+  const w: World = { opened: [], surface: 'desktop', agents: 0, written: [], ran: [] }
+  engine(on, w)
+  on('process.run', async (_: unknown, e: { argv: readonly string[] }) => {
+    w.ran!.push([...e.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
+  })
+  on('ui.toast', async () => ({ value: undefined }) as never)
+  mock.clock(on)
+  await $.session.start(START('desktop'))
+  await $.command.run({ command: 'kit', args: '' } as never)
+  const pane = await mountPane($, 'desktop')
+  await pane.press({ key: 'tab:mods' })
+  await pane.press({ key: 'helpers:open' })
+  await pane.press({ key: 'helpers:design-btn' })
+  expect(w.written).toContain(`${HOME}/.claude/mods/office/GUIDE.md`)
+  expect(w.written).toContain(`${HOME}/.claude/mods/office/cast/Suit.png.b64`)
+  const open = w.ran!.find(c => c[0] === 'open')!
+  expect(open[1]).toMatch(/^claude:\/\/code\/new\?q=.*GUIDE\.md.*&folder=%2FUsers%2Ftest%2F\.claude%2Fmods%2Foffice/)
 })

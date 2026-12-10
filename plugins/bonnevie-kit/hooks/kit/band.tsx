@@ -1,11 +1,10 @@
 // The one band above the prompt. Every kit feature exports its segment (a label, a detail,
 // quiet buttons, drawn without the b. mark) as <feature>Band; this hook stacks them, one row
 // each, in a fixed order (each called by name: the engine refuses $ passed through a variable),
-// with one b. mark beside the stack. Miggy, 2026-12-09: "if there are multiple mods on then
+// (the b. mark beside it was removed 2026-12-10: grainy at that size). Miggy, 2026-12-09: "if there are multiple mods on then
 // there should just be one b logo", then "it should be on top of each other". Spec: docs/DESIGN.md ("The band").
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 import type { On } from './on'
-import { CHIP_BG, CHIP_BG_HOVER, markSvg, pad } from './brand'
 import { handoffBand } from '../features/handoff'
 import { cacheclockBand } from '../features/cacheclock'
 import { tasksBand, tasksSteps } from '../features/tasks'
@@ -25,22 +24,16 @@ function outline(n: unknown, Box: Ctor, Text: Ctor): unknown {
   const el = n as Node
   if (!el || typeof el !== 'object') return n
   if (el.type === 'Button') {
-    const key = String(el.props?.key ?? 'btn')
-    // The label at footnote size with a faint tint one text line tall. A Box border would cost a whole
-    // row above and below on desktop: Miggy 2026-12-10, "too big and its a little too airy".
-    const label = String(el.props?.label ?? '')
-    const small = label ? { ...el, props: { ...el.props, label }, children: [<Text size="footnote" backgroundColor={CHIP_BG} hover={{ backgroundColor: CHIP_BG_HOVER }}>{pad(label)}</Text>] } : el
-    return (
-      <Box key={`${key}:chip`} flexDirection="row">
-        {small as RenderElement}
-      </Box>
-    )
+    // Desktop: the surface's own rounded button, at its own size (Miggy 2026-12-10: boxes "still square";
+    // a Box border costs a text row above and below, a Box background draws square).
+    const { plain: _plain, dimColor: _dim, ...rest } = (el.props ?? {}) as Record<string, unknown>
+    // The label at footnote size, as the row's text: the button sizes to it (at full size it was too roomy).
+    const label = String(rest.label ?? '')
+    return { ...el, props: { ...rest, variant: 'secondary' }, children: label ? [<Text size="footnote">{label}</Text>] : undefined }
   }
   if (Array.isArray(el.children)) return { ...el, children: el.children.map(c => outline(c, Box, Text)) }
   return n
 }
-// Empty spacer the mark's width, so the open Steps list lines up with the rows above it.
-const SPACER = (w: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="1" viewBox="0 0 ${w} 1"></svg>`
 
 export function registerBand(on: On) {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -67,8 +60,8 @@ export function registerBand(on: On) {
     // One row per feature, stacked; one b. mark beside the rows, centred against the rows alone.
     const rows = (
       <Box key="bonnevie-rows" flexDirection="row" alignItems="center" gap={1}>
-        {desk && Svg ? <Svg source={markSvg(14)} alt="b." width={14} height={14} /> : null}
-        <Box flexDirection="column">
+        {/* Room between rows: the rounded buttons are taller than a line of text, and with no gap they touched. */}
+        <Box flexDirection="column" gap={desk ? 'sm' : 0}>
           {segs.map(s => (
             <Box key={`band-${s.key}`} flexDirection="row" alignItems="center">
               {chips(s.el)}
@@ -82,7 +75,6 @@ export function registerBand(on: On) {
       <Box key="bonnevie-band" flexDirection="column">
         {rows}
         <Box key="bonnevie-list" flexDirection="row" gap={1}>
-          {desk && Svg ? <Svg source={SPACER(14)} alt="" width={14} height={1} /> : null}
           {list}
         </Box>
       </Box>

@@ -10,6 +10,7 @@ import { registerPing } from './features/ping'
 import { registerCacheclock } from './features/cacheclock'
 import { registerHandoff } from './features/handoff'
 import { registerBrief } from './features/brief'
+import { registerPolish } from './features/polish'
 import { registerRules } from './features/rules'
 import { registerScreenshare } from './features/screenshare'
 import { registerBand } from './kit/band'
@@ -31,11 +32,14 @@ export const register: Register = (on, options) => {
   registerBand(on)
   registerTasks(on)
   registerHelpers(on)
-  registerThink(on)
   registerPing(on, options)
   registerCacheclock(on)
   registerHandoff(on)
   registerBrief(on)
+  registerPolish(on)
+  // After Refine: hooks nest in registration order, first outermost, so Polish holds a prompt before Think sees
+  // it, and Think suggests only on what actually goes out (a polished resend, or one with nothing to fix).
+  registerThink(on)
   registerRules(on)
   registerScreenshare(on)
   registerUpdates(on)

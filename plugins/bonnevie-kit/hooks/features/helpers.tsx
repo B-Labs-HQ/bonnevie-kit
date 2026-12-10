@@ -294,9 +294,9 @@ export async function renderHelpersTab($: EngineInterface, ctx: TabCtx) {
   const shown = deskOrder(list)
   const office = await readOffice($)
   const cast = castOf(office.cfg)
-  // The boss is their own first character if they made one, else Miguel (Pixel Agents' suit); the crew of
-  // six are the next six, one per seat, so a helper is named for the person at its seat.
-  const bossChar = 0
+  // The boss is their own first character if they made one, else Nova (the last built-in); the crew of six are the
+  // next six, one per seat, so a helper is named for the person at its seat (Miguel, Dress, Arby, Aura, Santino, Bob).
+  const bossChar = office.cfg.characters.length ? 0 : cast.sheets.length - 1
   const crew = Array.from({ length: CREW }, (_, m) => (bossChar + 1 + m) % cast.sheets.length)
   const seat = seatsOf(list.map(hp => ({ id: hp.id, startedAt: hp.startedAt, ...(hp.status === 'running' ? {} : { endedAt: hp.startedAt + hp.durationMs }) })))
   const nameOf = (hp: Helper) => {

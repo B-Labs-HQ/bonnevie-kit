@@ -246,7 +246,7 @@ test('Design your office: writes the guide and the cast, then opens a new chat i
   await pane.press({ key: 'helpers:open' })
   await pane.press({ key: 'helpers:design-btn' })
   expect(w.written).toContain(`${HOME}/.claude/mods/office/GUIDE.md`)
-  expect(w.written).toContain(`${HOME}/.claude/mods/office/cast/Suit.png.b64`)
+  expect(w.written).toContain(`${HOME}/.claude/mods/office/cast/Miguel.png.b64`)
   const open = w.ran!.find(c => c[0] === 'open')!
   expect(open[1]).toMatch(/^claude:\/\/code\/new\?q=.*GUIDE\.md.*&folder=%2FUsers%2Ftest%2F\.claude%2Fmods%2Foffice/)
 })

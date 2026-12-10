@@ -70,7 +70,7 @@ A character is one 128x96 PNG with a transparent background, in Pixel Agents' la
 
 The office uses every row: helpers sit sideways at the long table, facing left or right (type, read or seated frames), the boss faces down, everyone walks between the office, lounge and kitchen (walk frames in all directions; left is the right row mirrored) and sits or stands there. So make every row.
 
-The seven built-in characters (Pixel Agents' six plus Nova, a recoloured Dress) are in \`cast/\` as base64 text (\`cast/Suit.png.b64\` and so on). Decode one and edit it: change hair, clothes or skin colours with Python and Pillow. That is the easiest way to make someone's avatar. Keep the outline and shading style. To draw from scratch, match their size and style: 16x32 frames, dark outlines, 3 to 4 shades per colour.
+The seven built-in characters (Pixel Agents' six plus Nova, a recoloured Dress) are in \`cast/\` as base64 text (\`cast/Miguel.png.b64\` and so on). Decode one and edit it: change hair, clothes or skin colours with Python and Pillow. That is the easiest way to make someone's avatar. Keep the outline and shading style. To draw from scratch, match their size and style: 16x32 frames, dark outlines, 3 to 4 shades per colour.
 
 ## Taste
 

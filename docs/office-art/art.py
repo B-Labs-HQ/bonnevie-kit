@@ -49,7 +49,7 @@ def hexc(s, a=255):
 
 
 # ---- Pixel Agents ----------------------------------------------------------------
-names = ['Suit', 'Dress', 'Spike', 'Aura', 'Tidy', 'Bob']
+names = ['Miguel', 'Dress', 'Arby', 'Aura', 'Santino', 'Bob']
 sheets = [Image.open(f'{CHARS}/char_{i}.png').convert('RGBA') for i in range(6)]
 
 

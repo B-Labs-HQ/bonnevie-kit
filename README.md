@@ -27,18 +27,50 @@ Claude Code chat and say "install this for me".
 
 ## Features
 
-| Feature | What it does | Command |
-|---|---|---|
-| **Tasks** | Claude's to-do list as a live progress line above the prompt, with the full list in the Tasks tab | `/todo` |
-| **Helpers** | Your subagents in a pixel office. Your chat is the boss at its own desk; each helper walks to the shared table, works, and goes back to the lounge when it's done. A list beneath shows what each one is doing, a progress bar, the time and the cost | `/helpers` |
-| **Refine** | Turns long, messy prompts into a clear brief. Can also polish the wording of short ones before they send (off by default) | `/structure`, `/polish` |
-| **Handoff** | Near the context limit, writes a handoff note and carries on in a fresh chat | `/refresh` |
-| **Lessons** | When you correct Claude, offers to save the fix as a rule it keeps. You choose what goes in | `/rules` |
-| **Cache Clock** | Counts down until the chat's prompt cache goes cold. Keep warm pings it for you and stops when that would cost more than letting it go cold | `/cacheclock`, `/keepwarm` |
-| **Think** | Applies one thinking lens (Socrates, Munger, Popper, Bayes and others) to real questions and decisions. Off by default | `/think` |
-| **Phone Alerts** | Pings your phone on Telegram when a long job finishes or Claude needs you. Off by default; needs your own bot | `/ping` |
-| **Screen Share** | Covers emails, phone numbers, amounts and names on screen while you record or share | `/screenshare` |
-| **Updates** | Keeps the kit current, asking first or installing by itself, and says what's new | `/kitupdate` |
+Every feature has its own switch in the Mods tab. Here is what each one is for, and whether it starts on.
+
+### Tasks · `/todo` · on by default
+You always know where Claude is. Its to-do list sits above the prompt as a live progress line, and the full list is
+in the Tasks tab.
+
+### Helpers · `/helpers` · on by default
+When Claude sends out subagents, you see them work in a cute little pixel office. Each one walks to the table, does
+its job and goes back to the lounge when it's done. Underneath, a list shows what each is doing, how far along it is,
+how long it's taken and what it cost.
+
+### Refine · `/structure`, `/polish` · on by default
+Long brain dump? Refine turns it into a clear brief before Claude starts, so you get what you meant, not what you
+typed. It can also clean up the wording of short prompts; that part is off by default.
+
+### Handoff · `/refresh` · on by default
+When a chat gets close to full, it writes a handoff note and carries on in a fresh chat. Nothing gets lost, and your
+old chat stays where it was.
+
+### Lessons · `/rules` · on by default
+When you correct Claude, it offers to save that as a rule so you don't have to say it twice. You decide what goes
+into its memory.
+
+### Cache Clock · `/cacheclock`, `/keepwarm` · on by default
+Claude's cache makes a chat cheaper, but it goes cold after a while. The clock counts down so you know when. Keep warm
+holds it for you, and stops when that would cost more than letting it go.
+
+### Think · `/think` · off by default
+For real decisions, Claude runs your question through one thinking lens, like Munger, Popper or Bayes, instead of
+giving you the first answer that comes to mind.
+
+### Phone Alerts · `/ping` · off by default
+Start a long job and walk away. It pings your phone on Telegram when it's done or when Claude needs you. You set up
+your own bot; `/ping setup` walks you through it.
+
+### Screen Share · `/screenshare` · on by default
+Recording or sharing your screen? It covers emails, phone numbers, amounts and names, so nothing private leaks.
+
+### Updates · `/kitupdate` · on by default
+The kit keeps itself current. It asks first or updates by itself, your call, and tells you what's new.
+
+### Mods · `/kit`
+One pane to turn each mod on or off, or choose whether it runs by itself or only when you call it. You can also build
+your own mod just by describing it, and share it. If it gets accepted, everyone gets it, with your name on it.
 
 Features that call Claude say so in the Mods tab ("Uses a few tokens"), so you always know what costs usage.
 

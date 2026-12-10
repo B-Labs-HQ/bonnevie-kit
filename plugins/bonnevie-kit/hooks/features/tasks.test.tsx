@@ -99,6 +99,29 @@ for (const surface of ['desktop', 'terminal'] as const) {
     expect(await band.find({ type: 'Text', text: /0 of 2/ })).toBeDefined()
   })
 
+  test(`the app's update_plan fills the Tasks tab, moves with advance/done/start, wrap_up ticks it off (${surface})`, async ($, on) => {
+    const w: World = { files: {}, opened: [], surface }
+    engine(on, w)
+    mock.clock(on)
+    await $.session.start(START(surface))
+    await $.turn.start({ text: 'go', turnId: 't1' } as never)
+    const APP = 'mcp__ccd_turn__update_plan'
+    await $.tool.call({ tool: APP, scope: 'new_task', items: [{ content: 'Find it', status: 'in_progress' }, { content: 'Fix it', status: 'pending' }, { content: 'Test it', status: 'pending' }] } as never)
+    const band = await $.ui.mount({ plugin: 'bonnevie-kit', surface, component: 'AbovePrompt', props: BAND })
+    expect(await band.find({ type: 'Text', text: 'Find it' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: /0 of 3/ })).toBeDefined()
+    await $.tool.call({ tool: APP, advance: true } as never)
+    expect(await band.find({ type: 'Text', text: 'Fix it' }), 'advance moves to the next step').toBeDefined()
+    expect(await band.find({ type: 'Text', text: /1 of 3/ })).toBeDefined()
+    await $.tool.call({ tool: APP, done: [2], start: 3 } as never)
+    expect(await band.find({ type: 'Text', text: 'Test it' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: /2 of 3/ })).toBeDefined()
+    const ctx = async () => ((await $.tool.call({ tool: 'Bash', command: 'ls' } as never)) as { context?: string[] }).context ?? []
+    for (let i = 0; i < 4; i++) expect((await ctx()).join(' '), 'no "no plan" nudge').not.toContain('no plan yet')
+    await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'done' } as never)
+    expect(await band.find({ type: 'Text', text: /ready/ }), 'wrap_up finishes the list').toBeDefined()
+  })
+
   test(`nudges: one "no plan" after 3 calls, one "stale" after 8 (${surface})`, async ($, on) => {
     const w: World = { files: {}, opened: [], surface }
     engine(on, w)

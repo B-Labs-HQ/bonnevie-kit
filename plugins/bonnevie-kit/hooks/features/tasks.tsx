@@ -1,4 +1,4 @@
-// Feature: tasks. Claude's to-do list: the `plan` tool, a mirror of TodoWrite, quiet
+// Feature: tasks. Claude's to-do list: the `plan` tool, a mirror of TodoWrite and the app's update_plan, quiet
 // nudges, a one-line band above the prompt and the hub's Tasks tab. Spec: docs/DESIGN.md.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput } from 'claude-code'
@@ -10,13 +10,18 @@ import type { TabCtx } from '../kit/ui'
 
 export type StepStatus = 'pending' | 'in_progress' | 'completed'
 export type Step = { text: string; status: StepStatus }
-export type Plan = { title?: string; steps: Step[]; source: 'plan' | 'todo'; updatedAt: number }
+export type Plan = { title?: string; steps: Step[]; source: 'plan' | 'todo' | 'app'; updatedAt: number }
 
 const ID = 'tasks' as const
 export const PLAN_TOOL = 'plan'
 export const PLAN_TOOL_FULL = 'mcp__bonnevie-kit__plan'
 export const OFF_LINE = 'Tasks is off. Turn it on in the Mods tab.'
-export const NUDGE_NO_PLAN = 'Tasks: no plan yet. Call plan with every step, so the user sees your progress.'
+export const NUDGE_NO_PLAN = "Tasks: no plan yet. Call plan (or the app's own task list tool) with every step, so the user sees your progress."
+/** The Claude desktop app's own task list tool. Its prompt tells Claude to use only this one, so the Tasks tab
+ *  mirrors it (Miggy 2026-12-10: a session filled the app's list and left the Tasks tab empty). */
+export const APP_PLAN_TOOL = 'mcp__ccd_turn__update_plan'
+/** The app's end-of-turn box; it checks the app's list off, so the mirror does too. */
+export const APP_WRAP_TOOL = 'mcp__ccd_turn__wrap_up'
 export const NUDGE_STALE = 'Tasks: the plan has not changed in a while. If a step finished, call plan with the full list now.'
 
 export const tasksPlan = atom({ plugin: 'bonnevie-kit', key: 'tasksPlan' } as const, null as Plan | null, { shape: 'plan-1' })
@@ -59,6 +64,7 @@ const SECTION = [
   '# To-do list',
   `Your to-do list is the \`${PLAN_TOOL}\` tool (${PLAN_TOOL_FULL}); the user watches it as a progress line.`,
   `For any task of 2 or more steps, call ${PLAN_TOOL} first with every step and the first one in_progress, send the whole list again as each step finishes, and mark the last step completed before you answer.`,
+  `If the app tells you to keep its own task list instead (${APP_PLAN_TOOL} or TodoWrite), use that one only: the Tasks tab copies it, so never send the same list twice.`,
 ].join('\n')
 
 // ---- plan helpers -----------------------------------------------------------------
@@ -84,6 +90,31 @@ export function parseSteps(input: unknown): { steps: Step[]; title?: string } | 
   }
   const title = typeof i.title === 'string' && i.title.trim() ? i.title.trim().slice(0, 80) : undefined
   return { steps, title }
+}
+
+/** The app's update_plan call applied to the current plan: a whole new list (`items`), or a move
+ *  (`advance`, `done` 1-based, `start` 1-based). Null when the call changes nothing we can show. */
+export function applyAppPlan(prev: Plan | null, input: unknown): Step[] | null {
+  const i = (input ?? {}) as { items?: unknown; advance?: unknown; done?: unknown; start?: unknown }
+  if (Array.isArray(i.items)) {
+    const parsed = parseSteps({ steps: i.items })
+    return 'error' in parsed ? null : parsed.steps
+  }
+  if (!prev || prev.steps.length === 0) return null
+  const steps = prev.steps.map(s => ({ ...s }))
+  if (i.advance === true) {
+    const at = steps.findIndex(s => s.status === 'in_progress')
+    if (at >= 0) steps[at].status = 'completed'
+    const next = steps.findIndex((s, n) => n > at && s.status === 'pending')
+    if (next >= 0) steps[next].status = 'in_progress'
+  }
+  if (Array.isArray(i.done))
+    for (const n of i.done) if (typeof n === 'number' && steps[n - 1]) steps[n - 1].status = 'completed'
+  if (typeof i.start === 'number' && steps[i.start - 1]) {
+    for (const s of steps) if (s.status === 'in_progress') s.status = 'pending'
+    steps[i.start - 1].status = 'in_progress'
+  }
+  return steps
 }
 
 async function planPath($: EngineInterface) {
@@ -112,7 +143,7 @@ async function loadPlan($: EngineInterface) {
     const j = JSON.parse(String(await $.fs.read(p))) as Plan
     const parsed = parseSteps(j)
     if ('error' in parsed) return
-    await update($, tasksPlan, () => ({ title: parsed.title, steps: parsed.steps, source: (j.source === 'todo' ? 'todo' : 'plan') as Plan['source'], updatedAt: Number(j.updatedAt) || 0 }))
+    await update($, tasksPlan, () => ({ title: parsed.title, steps: parsed.steps, source: (j.source === 'todo' || j.source === 'app' ? j.source : 'plan') as Plan['source'], updatedAt: Number(j.updatedAt) || 0 }))
   } catch {
     // No saved plan, or one we can't read: start empty.
   }
@@ -259,6 +290,24 @@ export function registerTasks(on: On) {
     if (e.tool === PLAN_TOOL_FULL || e.agentId !== undefined) return next(e)
     const ran = await next(e)
     if (!isOn(ID)) return ran
+    if (e.tool === APP_PLAN_TOOL || e.tool === APP_WRAP_TOOL) {
+      if (ran.deny === undefined && ran.isError !== true) {
+        const prev = await read($, tasksPlan)
+        // wrap_up ends the turn's work: whatever was open on the app's list is done.
+        const steps =
+          e.tool === APP_WRAP_TOOL
+            ? prev?.source === 'app' && isUnfinished(prev)
+              ? prev.steps.map(s => ({ ...s, status: 'completed' as const }))
+              : null
+            : applyAppPlan(prev, e)
+        if (steps) {
+          await savePlan($, { title: prev?.source === 'app' && !Array.isArray((e as { items?: unknown }).items) ? prev.title : undefined, steps, source: 'app', updatedAt: await $.clock.now() })
+          touchedThisTurn = true
+          sinceChange = 0
+        }
+      }
+      return ran
+    }
     if (e.tool === 'TodoWrite') {
       if (ran.deny === undefined && ran.isError !== true) {
         const todos = (e as unknown as { todos?: { content: string; status: StepStatus }[] }).todos ?? []
